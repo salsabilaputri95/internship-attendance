@@ -18,11 +18,19 @@ import {
   Layers,
   ChevronLeft,
   ChevronRight,
+  School,
+  Phone,
+  Mail,
+  UserCheck,
+  History,
+  UserPlus,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { AdminAttendanceModal, UserOption, AttendanceItemToEdit } from "@/components/admin/AdminAttendanceModal";
 import { AdminDetailModal } from "@/components/admin/AdminDetailModal";
 import { AdminDeleteConfirmModal } from "@/components/admin/AdminDeleteConfirmModal";
+import { AdminInternModal, InternFormData } from "@/components/admin/AdminInternModal";
+import { InternHistoryModal } from "@/components/mentor/InternHistoryModal";
 
 interface AdminStats {
   total_attendance: number;
@@ -35,6 +43,30 @@ interface AdminStats {
   total_interns: number;
   total_mentors: number;
   attendance_rate: number;
+}
+
+interface AdminInternItem {
+  id: string;
+  user_id: string;
+  name: string;
+  email: string;
+  university: string;
+  major: string;
+  phone?: string;
+  supervisor_id?: string;
+  supervisor_name?: string;
+  start_date: string;
+  end_date: string;
+  status: string;
+  attendance_summary?: {
+    hadir: number;
+    terlambat: number;
+    izin: number;
+    sakit: number;
+    alpha: number;
+    total_working_days: number;
+    attendance_rate: number;
+  };
 }
 
 interface AttendanceRow {
@@ -67,15 +99,20 @@ interface AttendanceRow {
 }
 
 export default function SuperAdminDashboardPage() {
+  // Active Top-Level Section Tab
+  const [activeTab, setActiveTab] = useState<"attendance" | "interns">("attendance");
+
   // Stats & Data state
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [attendanceList, setAttendanceList] = useState<AttendanceRow[]>([]);
   const [usersList, setUsersList] = useState<UserOption[]>([]);
+  const [internsList, setInternsList] = useState<AdminInternItem[]>([]);
   const [totalRows, setTotalRows] = useState<number>(0);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadingInterns, setLoadingInterns] = useState<boolean>(false);
 
-  // Filter state
+  // Filter state (Attendance)
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>("");
@@ -83,6 +120,10 @@ export default function SuperAdminDashboardPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL"); // ALL, intern, mentor
   const [page, setPage] = useState<number>(1);
   const [limit] = useState<number>(50);
+
+  // Filter state (Interns)
+  const [internSearch, setInternSearch] = useState<string>("");
+  const [internStatusFilter, setInternStatusFilter] = useState<string>("");
 
   // Modals state
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
@@ -101,12 +142,23 @@ export default function SuperAdminDashboardPage() {
     status: string;
   } | null>(null);
 
-  // Fetch Stats & Users List
-  const fetchStatsAndUsers = async () => {
+  // Intern Management Modals
+  const [internModalOpen, setInternModalOpen] = useState<boolean>(false);
+  const [internModalMode, setInternModalMode] = useState<"create" | "edit">("create");
+  const [editingIntern, setEditingIntern] = useState<InternFormData | null>(null);
+
+  const [historyModalOpen, setHistoryModalOpen] = useState<boolean>(false);
+  const [selectedInternId, setSelectedInternId] = useState<string | null>(null);
+  const [historyInitialFilter, setHistoryInitialFilter] = useState<string>("ALL");
+
+  // Fetch Stats, Users List & Interns List
+  const fetchStatsAndUsers = useCallback(async () => {
     try {
-      const [statsRes, usersRes] = await Promise.all([
+      setLoadingInterns(true);
+      const [statsRes, usersRes, internsRes] = await Promise.all([
         api.get<AdminStats>("/admin/dashboard-stats"),
         api.get<UserOption[]>("/admin/users-list"),
+        api.get<AdminInternItem[]>("/admin/interns"),
       ]);
 
       if (statsRes.success && statsRes.data) {
@@ -115,10 +167,15 @@ export default function SuperAdminDashboardPage() {
       if (usersRes.success && usersRes.data) {
         setUsersList(usersRes.data);
       }
+      if (internsRes.success && internsRes.data) {
+        setInternsList(internsRes.data);
+      }
     } catch (err) {
       console.error("Gagal memuat statistik Super Admin:", err);
+    } finally {
+      setLoadingInterns(false);
     }
-  };
+  }, []);
 
   // Debounce search query
   useEffect(() => {
@@ -164,7 +221,7 @@ export default function SuperAdminDashboardPage() {
       void fetchStatsAndUsers();
     });
     return () => cancelAnimationFrame(id);
-  }, []);
+  }, [fetchStatsAndUsers]);
 
   useEffect(() => {
     const id = requestAnimationFrame(() => {
@@ -172,6 +229,57 @@ export default function SuperAdminDashboardPage() {
     });
     return () => cancelAnimationFrame(id);
   }, [fetchAttendance]);
+
+  // Intern Management Handlers
+  const handleOpenCreateIntern = () => {
+    setInternModalMode("create");
+    setEditingIntern(null);
+    setInternModalOpen(true);
+  };
+
+  const handleOpenEditIntern = (intern: AdminInternItem) => {
+    setInternModalMode("edit");
+    setEditingIntern({
+      id: intern.id,
+      user_id: intern.user_id,
+      name: intern.name,
+      email: intern.email,
+      university: intern.university,
+      major: intern.major,
+      phone: intern.phone,
+      supervisor_id: intern.supervisor_id,
+      start_date: intern.start_date,
+      end_date: intern.end_date,
+      status: intern.status,
+    });
+    setInternModalOpen(true);
+  };
+
+  const handleOpenInternHistory = (internId: string, filter: string = "ALL") => {
+    setSelectedInternId(internId);
+    setHistoryInitialFilter(filter);
+    setHistoryModalOpen(true);
+  };
+
+  const mentorsList = usersList
+    .filter((u) => u.role === "mentor")
+    .map((m) => ({
+      user_id: m.user_id,
+      name: m.name,
+      email: m.email,
+    }));
+
+  const filteredInterns = internsList.filter((i) => {
+    const q = internSearch.trim().toLowerCase();
+    const matchSearch =
+      q === "" ||
+      i.name.toLowerCase().includes(q) ||
+      i.email.toLowerCase().includes(q) ||
+      i.university.toLowerCase().includes(q) ||
+      i.major.toLowerCase().includes(q);
+    const matchStatus = internStatusFilter === "" || i.status === internStatusFilter;
+    return matchSearch && matchStatus;
+  });
 
   // Handler open create modal
   const handleOpenCreate = () => {
@@ -292,13 +400,50 @@ export default function SuperAdminDashboardPage() {
           </button>
 
           <button
-            onClick={handleOpenCreate}
+            onClick={activeTab === "interns" ? handleOpenCreateIntern : handleOpenCreate}
             className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-md hover:shadow-purple-500/25 active:scale-95 transition-all flex items-center justify-center gap-2"
           >
-            <Plus size={16} />
-            <span>Tambah Data Absensi</span>
+            {activeTab === "interns" ? <UserPlus size={16} /> : <Plus size={16} />}
+            <span>{activeTab === "interns" ? "Tambah Peserta Magang" : "Tambah Data Absensi"}</span>
           </button>
         </div>
+      </div>
+
+      {/* Section Switcher Tabs */}
+      <div className="flex items-center gap-1.5 bg-white border border-slate-200/90 p-1.5 rounded-2xl shadow-2xs w-full sm:w-fit">
+        <button
+          type="button"
+          onClick={() => setActiveTab("attendance")}
+          className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+            activeTab === "attendance"
+              ? "bg-slate-900 text-white shadow-xs"
+              : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+          }`}
+        >
+          <Layers size={14} />
+          <span>Data Presensi</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("interns")}
+          className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+            activeTab === "interns"
+              ? "bg-purple-700 text-white shadow-xs"
+              : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+          }`}
+        >
+          <Users size={14} />
+          <span>Kelola Peserta Magang</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
+              activeTab === "interns"
+                ? "bg-white/20 text-white"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            {internsList.length}
+          </span>
+        </button>
       </div>
 
       {/* KPI Stats Grid */}
@@ -395,8 +540,10 @@ export default function SuperAdminDashboardPage() {
         </div>
       </div>
 
-      {/* Multi-filter Toolbar */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3.5">
+      {activeTab === "attendance" ? (
+        <>
+          {/* Multi-filter Toolbar */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3.5">
         {/* Row 1: Search & Date & Reset */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           {/* Search Box */}
@@ -671,6 +818,189 @@ export default function SuperAdminDashboardPage() {
           </div>
         )}
       </div>
+        </>
+      ) : (
+        /* TAB: KELOLA PESERTA MAGANG */
+        <div className="space-y-4">
+          {/* Interns Filter & Search Bar */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+            <div className="relative flex-1">
+              <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Cari nama peserta, email, universitas, atau jurusan..."
+                value={internSearch}
+                onChange={(e) => setInternSearch(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 transition-all"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={internStatusFilter}
+                onChange={(e) => setInternStatusFilter(e.target.value)}
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 font-semibold focus:outline-none focus:bg-white focus:border-purple-500 cursor-pointer"
+              >
+                <option value="">Semua Status</option>
+                <option value="active">Aktif</option>
+                <option value="completed">Selesai Magang</option>
+                <option value="inactive">Nonaktif</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={handleOpenCreateIntern}
+                className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors shrink-0"
+              >
+                <UserPlus size={14} />
+                <span>Tambah Peserta</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Interns Cards Grid */}
+          {loadingInterns ? (
+            <div className="py-16 flex flex-col items-center justify-center gap-2.5 text-slate-400">
+              <div className="w-6 h-6 rounded-full border-2 border-slate-200 border-t-purple-600 animate-spin" />
+              <p className="text-xs font-medium">Memuat data peserta magang...</p>
+            </div>
+          ) : filteredInterns.length === 0 ? (
+            <div className="bg-white border border-slate-200/80 rounded-2xl p-10 text-center text-slate-400 text-xs shadow-2xs space-y-2">
+              <Users size={28} className="mx-auto text-slate-300" />
+              <p>Tidak ada peserta magang yang sesuai dengan pencarian atau filter.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {filteredInterns.map((intern) => {
+                const summary = intern.attendance_summary || {
+                  hadir: 0,
+                  terlambat: 0,
+                  izin: 0,
+                  sakit: 0,
+                  alpha: 0,
+                  total_working_days: 0,
+                  attendance_rate: 0,
+                };
+
+                return (
+                  <div
+                    key={intern.id}
+                    className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:border-purple-200 transition-all flex flex-col justify-between gap-4"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3 mb-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 flex items-center justify-center text-white font-extrabold text-sm shrink-0">
+                            {intern.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-bold text-slate-900 truncate">{intern.name}</h3>
+                            <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5 truncate">
+                              <Mail size={11} className="shrink-0" />
+                              <span className="truncate">{intern.email}</span>
+                            </p>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold capitalize shrink-0 ${
+                            intern.status === "active"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : intern.status === "completed"
+                              ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                              : "bg-slate-100 text-slate-600 border border-slate-200"
+                          }`}
+                        >
+                          {intern.status}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5 pt-3 border-t border-slate-100 text-xs text-slate-600">
+                        <div className="flex items-center gap-2">
+                          <School size={13} className="text-indigo-600 shrink-0" />
+                          <span className="truncate">
+                            {intern.university} • <strong className="text-slate-800">{intern.major}</strong>
+                          </span>
+                        </div>
+                        {intern.phone && (
+                          <div className="flex items-center gap-2 text-slate-500">
+                            <Phone size={13} className="text-slate-400 shrink-0" />
+                            <span>{intern.phone}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2 text-slate-500">
+                          <Calendar size={13} className="text-slate-400 shrink-0" />
+                          <span>
+                            Periode: <strong className="text-slate-800">{intern.start_date} s/d {intern.end_date}</strong>
+                          </span>
+                        </div>
+                        {intern.supervisor_name && (
+                          <div className="flex items-center gap-2 text-slate-500">
+                            <UserCheck size={13} className="text-indigo-600 shrink-0" />
+                            <span>Pembimbing: <strong className="text-slate-700">{intern.supervisor_name}</strong></span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Attendance Summary Tiles (Clickable to open InternHistoryModal) */}
+                    <div className="bg-slate-50/90 border border-slate-200/80 rounded-2xl p-3.5 space-y-3">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-slate-700">
+                          Rekap ({summary.total_working_days} Hari Kerja)
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-extrabold">
+                          {summary.attendance_rate.toFixed(1)}% Hadir
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {[
+                          { label: "Hadir", val: summary.hadir, key: "HADIR", cls: "border-emerald-200 text-emerald-700 bg-white hover:bg-emerald-50" },
+                          { label: "Telat", val: summary.terlambat, key: "TERLAMBAT", cls: "border-amber-200 text-amber-700 bg-white hover:bg-amber-50" },
+                          { label: "Izin", val: summary.izin, key: "IZIN", cls: "border-indigo-200 text-indigo-700 bg-white hover:bg-indigo-50" },
+                          { label: "Sakit", val: summary.sakit || 0, key: "SAKIT", cls: "border-purple-200 text-purple-700 bg-white hover:bg-purple-50" },
+                          { label: "Alpha", val: summary.alpha, key: "ALPHA", cls: "border-rose-200 text-rose-700 bg-white hover:bg-rose-50" },
+                        ].map((tile) => (
+                          <button
+                            key={tile.key}
+                            type="button"
+                            onClick={() => handleOpenInternHistory(intern.id, tile.key)}
+                            className={`rounded-xl border py-1.5 px-1 text-center transition-colors ${tile.cls}`}
+                            title={`Kelola riwayat ${tile.label}`}
+                          >
+                            <div className="text-[10px] font-medium">{tile.label}</div>
+                            <div className="text-sm font-bold">{tile.val}</div>
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditIntern(intern)}
+                          className="px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 border border-slate-200 hover:border-purple-200 text-slate-700 hover:text-purple-700 text-[11px] font-bold flex items-center gap-1.5 transition-colors"
+                        >
+                          <Edit2 size={12} />
+                          <span>Edit Profil</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenInternHistory(intern.id, "ALL")}
+                          className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-purple-700 text-white text-[11px] font-bold flex items-center gap-1.5 transition-colors shadow-2xs"
+                        >
+                          <History size={12} />
+                          <span>Kelola Presensi</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Modals */}
       <AdminAttendanceModal
@@ -693,6 +1023,23 @@ export default function SuperAdminDashboardPage() {
         item={itemToDelete}
         onClose={() => setDeleteModalOpen(false)}
         onSuccess={handleRefresh}
+      />
+
+      <AdminInternModal
+        isOpen={internModalOpen}
+        mode={internModalMode}
+        internData={editingIntern}
+        mentorsList={mentorsList}
+        onClose={() => setInternModalOpen(false)}
+        onSuccess={handleRefresh}
+      />
+
+      <InternHistoryModal
+        isOpen={historyModalOpen}
+        internId={selectedInternId}
+        onClose={() => setHistoryModalOpen(false)}
+        initialFilter={historyInitialFilter}
+        onDataChange={handleRefresh}
       />
     </div>
   );

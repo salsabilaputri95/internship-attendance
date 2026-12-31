@@ -481,6 +481,7 @@ export default function InternsDirectoryPage() {
         internId={selectedInternId}
         onClose={() => setModalOpen(false)}
         initialFilter={modalInitialFilter}
+        onDataChange={fetchInterns}
       />
     </div>
   );

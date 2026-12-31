@@ -69,7 +69,7 @@ func main() {
 	attService := service.NewAttendanceService(attRepo, locRepo, internRepo, storageService, cfg)
 	mentorService := service.NewMentorService(attRepo, locRepo, internRepo, userRepo)
 	locService := service.NewLocationService(locRepo)
-	adminService := service.NewAdminService(adminRepo, userRepo, locRepo)
+	adminService := service.NewAdminService(adminRepo, userRepo, internRepo, locRepo)
 
 	// 5. Handlers
 	authHandler := handler.NewAuthHandler(authService, strings.EqualFold(cfg.AppEnv, "production"))
@@ -193,6 +193,9 @@ func main() {
 				adminRoute.Put("/admin/attendance/{id}", adminHandler.UpdateAttendance)
 				adminRoute.Delete("/admin/attendance/{id}", adminHandler.DeleteAttendance)
 				adminRoute.Get("/admin/users-list", adminHandler.GetUsersList)
+				adminRoute.Get("/admin/interns", adminHandler.ListInterns)
+				adminRoute.Post("/admin/interns", adminHandler.CreateIntern)
+				adminRoute.Put("/admin/interns/{id}", adminHandler.UpdateIntern)
 			})
 		})
 	})

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 
 	"bps-attendance-backend/internal/model"
 	"bps-attendance-backend/internal/repository"
@@ -22,19 +23,24 @@ type AdminService interface {
 	UpdateAttendance(ctx context.Context, id uuid.UUID, adminID uuid.UUID, req *model.AdminUpdateAttendanceRequest) (*model.AdminAttendanceItem, error)
 	DeleteAttendance(ctx context.Context, id uuid.UUID) error
 	GetUsersList(ctx context.Context) ([]model.AdminUserListItem, error)
+	ListInterns(ctx context.Context, status string) ([]model.InternWithUser, error)
+	CreateIntern(ctx context.Context, req *model.AdminCreateInternRequest) (*model.InternWithUser, error)
+	UpdateIntern(ctx context.Context, internID uuid.UUID, req *model.AdminUpdateInternRequest) (*model.InternWithUser, error)
 }
 
 type adminService struct {
-	adminRepo repository.AdminRepository
-	userRepo  repository.UserRepository
-	locRepo   repository.LocationRepository
+	adminRepo  repository.AdminRepository
+	userRepo   repository.UserRepository
+	internRepo repository.InternRepository
+	locRepo    repository.LocationRepository
 }
 
-func NewAdminService(adminRepo repository.AdminRepository, userRepo repository.UserRepository, locRepo repository.LocationRepository) AdminService {
+func NewAdminService(adminRepo repository.AdminRepository, userRepo repository.UserRepository, internRepo repository.InternRepository, locRepo repository.LocationRepository) AdminService {
 	return &adminService{
-		adminRepo: adminRepo,
-		userRepo:  userRepo,
-		locRepo:   locRepo,
+		adminRepo:  adminRepo,
+		userRepo:   userRepo,
+		internRepo: internRepo,
+		locRepo:    locRepo,
 	}
 }
 
@@ -91,8 +97,20 @@ func (s *adminService) CreateAttendance(ctx context.Context, req *model.AdminCre
 	if req.UserID == uuid.Nil {
 		return nil, errors.New("pengguna (user_id) wajib dipilih")
 	}
-	if strings.TrimSpace(req.AttendanceDate) == "" {
+	reqDate := strings.TrimSpace(req.AttendanceDate)
+	if reqDate == "" {
 		return nil, errors.New("tanggal absensi wajib diisi")
+	}
+	if _, err := time.Parse("2006-01-02", reqDate); err != nil {
+		return nil, errors.New("format tanggal absensi tidak valid (gunakan YYYY-MM-DD)")
+	}
+	req.AttendanceDate = reqDate
+
+	if req.DistanceIn != nil && *req.DistanceIn < 0 {
+		return nil, errors.New("jarak masuk tidak boleh bernilai negatif")
+	}
+	if req.DistanceOut != nil && *req.DistanceOut < 0 {
+		return nil, errors.New("jarak pulang tidak boleh bernilai negatif")
 	}
 
 	// Validate status
@@ -194,6 +212,9 @@ func (s *adminService) CreateAttendance(ctx context.Context, req *model.AdminCre
 	}
 
 	if err := s.adminRepo.CreateAttendance(ctx, &newAtt); err != nil {
+		if strings.Contains(err.Error(), "uq_intern_attendance_date") || strings.Contains(strings.ToLower(err.Error()), "duplicate key") {
+			return nil, errors.New("data presensi untuk pengguna pada tanggal tersebut sudah ada")
+		}
 		return nil, err
 	}
 
@@ -209,6 +230,13 @@ func (s *adminService) UpdateAttendance(ctx context.Context, id uuid.UUID, admin
 		return nil, errors.New("data absensi tidak ditemukan")
 	}
 
+	if req.DistanceIn != nil && *req.DistanceIn < 0 {
+		return nil, errors.New("jarak masuk tidak boleh bernilai negatif")
+	}
+	if req.DistanceOut != nil && *req.DistanceOut < 0 {
+		return nil, errors.New("jarak pulang tidak boleh bernilai negatif")
+	}
+
 	// Capture old value for audit trail
 	oldVal := map[string]interface{}{
 		"status":             existing.Status,
@@ -222,7 +250,11 @@ func (s *adminService) UpdateAttendance(ctx context.Context, id uuid.UUID, admin
 
 	targetDate := existing.AttendanceDate
 	if req.AttendanceDate != nil && strings.TrimSpace(*req.AttendanceDate) != "" {
-		targetDate = strings.TrimSpace(*req.AttendanceDate)
+		parsedDate := strings.TrimSpace(*req.AttendanceDate)
+		if _, err := time.Parse("2006-01-02", parsedDate); err != nil {
+			return nil, errors.New("format tanggal absensi tidak valid (gunakan YYYY-MM-DD)")
+		}
+		targetDate = parsedDate
 	}
 
 	checkInTime := existing.CheckIn
@@ -339,6 +371,170 @@ func (s *adminService) DeleteAttendance(ctx context.Context, id uuid.UUID) error
 
 func (s *adminService) GetUsersList(ctx context.Context) ([]model.AdminUserListItem, error) {
 	return s.adminRepo.GetUsersList(ctx)
+}
+
+func (s *adminService) ListInterns(ctx context.Context, status string) ([]model.InternWithUser, error) {
+	return s.internRepo.ListAllInterns(ctx, strings.TrimSpace(status))
+}
+
+func validateInternFields(name, email, university, major, startDate, endDate string, status model.InternStatus) (model.InternStatus, error) {
+	if name == "" || email == "" || university == "" || major == "" {
+		return "", errors.New("nama, email, universitas, dan jurusan wajib diisi")
+	}
+	if !strings.Contains(email, "@") || !strings.Contains(email, ".") {
+		return "", errors.New("format alamat email tidak valid")
+	}
+	startParsed, err := time.Parse("2006-01-02", startDate)
+	if err != nil {
+		return "", errors.New("format tanggal mulai tidak valid (gunakan YYYY-MM-DD)")
+	}
+	endParsed, err := time.Parse("2006-01-02", endDate)
+	if err != nil {
+		return "", errors.New("format tanggal selesai tidak valid (gunakan YYYY-MM-DD)")
+	}
+	if endParsed.Before(startParsed) {
+		return "", errors.New("tanggal selesai tidak boleh lebih awal dari tanggal mulai")
+	}
+	normalizedStatus := model.InternStatus(strings.ToLower(strings.TrimSpace(string(status))))
+	if normalizedStatus == "" {
+		normalizedStatus = model.InternStatusActive
+	}
+	switch normalizedStatus {
+	case model.InternStatusActive, model.InternStatusCompleted, model.InternStatusInactive:
+		return normalizedStatus, nil
+	default:
+		return "", errors.New("status peserta tidak valid (gunakan active, completed, atau inactive)")
+	}
+}
+
+func normalizeOptionalString(p *string) *string {
+	if p == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*p)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
+func (s *adminService) CreateIntern(ctx context.Context, req *model.AdminCreateInternRequest) (*model.InternWithUser, error) {
+	name := strings.TrimSpace(req.Name)
+	email := strings.TrimSpace(strings.ToLower(req.Email))
+	university := strings.TrimSpace(req.University)
+	major := strings.TrimSpace(req.Major)
+	startDate := strings.TrimSpace(req.StartDate)
+	endDate := strings.TrimSpace(req.EndDate)
+
+	status, err := validateInternFields(name, email, university, major, startDate, endDate, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	if len(req.Password) < 6 {
+		return nil, errors.New("kata sandi minimal 6 karakter")
+	}
+
+	existing, err := s.userRepo.GetByEmail(ctx, email)
+	if err != nil {
+		return nil, fmt.Errorf("gagal memeriksa email terdaftar: %w", err)
+	}
+	if existing != nil {
+		return nil, errors.New("alamat email sudah terdaftar di sistem")
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, fmt.Errorf("gagal mengenkripsi kata sandi: %w", err)
+	}
+
+	user := &model.User{
+		ID:           uuid.New(),
+		Name:         name,
+		Email:        email,
+		PasswordHash: string(hash),
+		Role:         model.RoleIntern,
+	}
+	intern := &model.Intern{
+		ID:           uuid.New(),
+		UserID:       user.ID,
+		University:   university,
+		Major:        major,
+		Phone:        normalizeOptionalString(req.Phone),
+		SupervisorID: req.SupervisorID,
+		StartDate:    startDate,
+		EndDate:      endDate,
+		Status:       status,
+	}
+
+	if err := s.adminRepo.CreateInternWithUser(ctx, user, intern); err != nil {
+		return nil, err
+	}
+
+	return s.internRepo.GetWithUserByID(ctx, intern.ID)
+}
+
+func (s *adminService) UpdateIntern(ctx context.Context, internID uuid.UUID, req *model.AdminUpdateInternRequest) (*model.InternWithUser, error) {
+	existingIntern, err := s.internRepo.GetWithUserByID(ctx, internID)
+	if err != nil {
+		return nil, fmt.Errorf("gagal mengambil data peserta magang: %w", err)
+	}
+	if existingIntern == nil {
+		return nil, errors.New("data peserta magang tidak ditemukan")
+	}
+
+	name := strings.TrimSpace(req.Name)
+	email := strings.TrimSpace(strings.ToLower(req.Email))
+	university := strings.TrimSpace(req.University)
+	major := strings.TrimSpace(req.Major)
+	startDate := strings.TrimSpace(req.StartDate)
+	endDate := strings.TrimSpace(req.EndDate)
+
+	status, err := validateInternFields(name, email, university, major, startDate, endDate, req.Status)
+	if err != nil {
+		return nil, err
+	}
+
+	if !strings.EqualFold(email, existingIntern.Email) {
+		existingUser, err := s.userRepo.GetByEmail(ctx, email)
+		if err != nil {
+			return nil, fmt.Errorf("gagal memeriksa email terdaftar: %w", err)
+		}
+		if existingUser != nil && existingUser.ID != existingIntern.UserID {
+			return nil, errors.New("alamat email sudah digunakan akun lain")
+		}
+	}
+
+	var passwordHashPtr *string
+	if req.Password != nil && strings.TrimSpace(*req.Password) != "" {
+		pw := *req.Password
+		if len(pw) < 6 {
+			return nil, errors.New("kata sandi baru minimal 6 karakter")
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+		if err != nil {
+			return nil, fmt.Errorf("gagal mengenkripsi kata sandi: %w", err)
+		}
+		h := string(hash)
+		passwordHashPtr = &h
+	}
+
+	updatedIntern := &model.Intern{
+		ID:           internID,
+		UserID:       existingIntern.UserID,
+		University:   university,
+		Major:        major,
+		Phone:        normalizeOptionalString(req.Phone),
+		SupervisorID: req.SupervisorID,
+		StartDate:    startDate,
+		EndDate:      endDate,
+		Status:       status,
+	}
+
+	if err := s.adminRepo.UpdateInternWithUser(ctx, internID, existingIntern.UserID, name, email, passwordHashPtr, updatedIntern); err != nil {
+		return nil, err
+	}
+
+	return s.internRepo.GetWithUserByID(ctx, internID)
 }
 
 // Helper: parseTimeWithDate handles "16:00", "16:00:00", "2026-09-23 16:00:00+08", or RFC3339

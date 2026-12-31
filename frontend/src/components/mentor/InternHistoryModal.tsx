@@ -12,9 +12,21 @@ import {
   Search,
   AlertCircle,
   FileText,
+  Edit2,
+  Plus,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { getErrorMessage } from "@/lib/date";
+import { useAuth } from "@/context/AuthContext";
+import {
+  AdminAttendanceModal,
+  AttendanceItemToEdit,
+  UserOption,
+} from "@/components/admin/AdminAttendanceModal";
+import {
+  AdminInternModal,
+  MentorOption,
+} from "@/components/admin/AdminInternModal";
 
 interface AttendanceRecord {
   id: string;
@@ -46,6 +58,8 @@ interface InternProfile {
   university: string;
   major: string;
   phone?: string;
+  supervisor_id?: string;
+  supervisor_name?: string;
   start_date: string;
   end_date: string;
   status: string;
@@ -65,6 +79,7 @@ interface InternHistoryModalProps {
   internId: string | null;
   onClose: () => void;
   initialFilter?: string; // "ALL" | "HADIR" | "IZIN" | "SAKIT" | "ALPHA"
+  onDataChange?: () => void;
 }
 
 export function InternHistoryModal({
@@ -72,7 +87,11 @@ export function InternHistoryModal({
   internId,
   onClose,
   initialFilter = "ALL",
+  onDataChange,
 }: InternHistoryModalProps) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+
   const [intern, setIntern] = useState<InternProfile | null>(null);
   const [history, setHistory] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,6 +103,13 @@ export function InternHistoryModal({
 
   // Photo Lightbox
   const [selectedPhoto, setSelectedPhoto] = useState<{ url: string; title: string } | null>(null);
+
+  // Admin Editing State
+  const [attModalOpen, setAttModalOpen] = useState(false);
+  const [attModalMode, setAttModalMode] = useState<"create" | "edit">("edit");
+  const [editingAtt, setEditingAtt] = useState<AttendanceItemToEdit | null>(null);
+  const [internModalOpen, setInternModalOpen] = useState(false);
+  const [mentorsList, setMentorsList] = useState<MentorOption[]>([]);
 
   const fetchInternHistory = useCallback(async (id: string) => {
     try {
@@ -112,6 +138,24 @@ export function InternHistoryModal({
       if (isOpen && internId) {
         setStatusFilter(initialFilter);
         void fetchInternHistory(internId);
+        if (isAdmin) {
+          api
+            .get<UserOption[]>("/admin/users-list")
+            .then((res) => {
+              if (res.success && res.data) {
+                setMentorsList(
+                  res.data
+                    .filter((u) => u.role === "mentor")
+                    .map((m) => ({
+                      user_id: m.user_id,
+                      name: m.name,
+                      email: m.email,
+                    }))
+                );
+              }
+            })
+            .catch(() => {});
+        }
       } else {
         setIntern(null);
         setHistory([]);
@@ -119,7 +163,52 @@ export function InternHistoryModal({
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [isOpen, internId, initialFilter, fetchInternHistory]);
+  }, [isOpen, internId, initialFilter, fetchInternHistory, isAdmin]);
+
+  const handleOpenEditAttendance = (item: AttendanceRecord) => {
+    if (!intern) return;
+    const isUnrecorded = item.id === "00000000-0000-0000-0000-000000000000";
+    setAttModalMode(isUnrecorded ? "create" : "edit");
+    setEditingAtt({
+      id: item.id,
+      user_id: intern.user_id,
+      user_name: intern.name,
+      user_role: "intern",
+      category: "Peserta Magang",
+      attendance_date: item.attendance_date,
+      check_in: item.check_in,
+      check_in_distance: item.check_in_distance,
+      check_out: item.check_out,
+      check_out_distance: item.check_out_distance,
+      status: item.status === "BELUM_HADIR" ? "HADIR" : item.status,
+      notes: item.notes,
+    });
+    setAttModalOpen(true);
+  };
+
+  const handleOpenAddAttendance = () => {
+    if (!intern) return;
+    setAttModalMode("create");
+    setEditingAtt({
+      id: "00000000-0000-0000-0000-000000000000",
+      user_id: intern.user_id,
+      user_name: intern.name,
+      user_role: "intern",
+      category: "Peserta Magang",
+      attendance_date: "",
+      status: "HADIR",
+    });
+    setAttModalOpen(true);
+  };
+
+  const handleAdminUpdated = () => {
+    if (internId) {
+      void fetchInternHistory(internId);
+    }
+    if (onDataChange) {
+      onDataChange();
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -187,12 +276,38 @@ export function InternHistoryModal({
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            <X size={16} />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {isAdmin && intern && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setInternModalOpen(true)}
+                  className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-purple-50 border border-purple-200 text-purple-700 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                  title="Edit Profil Peserta Magang"
+                >
+                  <Edit2 size={12} />
+                  <span className="hidden sm:inline">Edit Profil</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenAddAttendance}
+                  className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold flex items-center gap-1 transition-colors shadow-2xs"
+                  title="Tambah Data Presensi"
+                >
+                  <Plus size={12} />
+                  <span className="hidden sm:inline">Presensi</span>
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         {/* Quick Summary Strip */}
@@ -351,23 +466,36 @@ export function InternHistoryModal({
                         </span>
                       </div>
 
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                          item.status === "HADIR"
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : item.status === "TERLAMBAT"
-                            ? "bg-amber-50 text-amber-800 border border-amber-200"
-                            : item.status === "IZIN"
-                            ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
-                            : item.status === "SAKIT"
-                            ? "bg-purple-50 text-purple-700 border border-purple-200"
-                            : item.status === "ALPHA"
-                            ? "bg-rose-50 text-rose-700 border border-rose-200"
-                            : "bg-slate-100 text-slate-600 border border-slate-200"
-                        }`}
-                      >
-                        {item.status}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            item.status === "HADIR"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : item.status === "TERLAMBAT"
+                              ? "bg-amber-50 text-amber-800 border border-amber-200"
+                              : item.status === "IZIN"
+                              ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                              : item.status === "SAKIT"
+                              ? "bg-purple-50 text-purple-700 border border-purple-200"
+                              : item.status === "ALPHA"
+                              ? "bg-rose-50 text-rose-700 border border-rose-200"
+                              : "bg-slate-100 text-slate-600 border border-slate-200"
+                          }`}
+                        >
+                          {item.status}
+                        </span>
+                        {isAdmin && intern && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditAttendance(item)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-purple-50 border border-slate-200 hover:border-purple-200 text-slate-600 hover:text-purple-700 text-[10px] font-bold transition-colors"
+                            title="Edit presensi & jarak lokasi"
+                          >
+                            <Edit2 size={10} />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* In / Out Details */}
@@ -509,6 +637,52 @@ export function InternHistoryModal({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Super Admin Sub-Modals */}
+      {isAdmin && intern && (
+        <>
+          <AdminAttendanceModal
+            isOpen={attModalOpen}
+            mode={attModalMode}
+            attendanceData={editingAtt}
+            usersList={[
+              {
+                id: intern.user_id,
+                user_id: intern.user_id,
+                name: intern.name,
+                email: intern.email,
+                role: "intern",
+                category: "Peserta Magang",
+                university: intern.university,
+                major: intern.major,
+              },
+            ]}
+            onClose={() => setAttModalOpen(false)}
+            onSuccess={handleAdminUpdated}
+          />
+
+          <AdminInternModal
+            isOpen={internModalOpen}
+            mode="edit"
+            internData={{
+              id: intern.id,
+              user_id: intern.user_id,
+              name: intern.name,
+              email: intern.email,
+              university: intern.university,
+              major: intern.major,
+              phone: intern.phone,
+              supervisor_id: intern.supervisor_id,
+              start_date: intern.start_date,
+              end_date: intern.end_date,
+              status: intern.status,
+            }}
+            mentorsList={mentorsList}
+            onClose={() => setInternModalOpen(false)}
+            onSuccess={handleAdminUpdated}
+          />
+        </>
       )}
     </div>
   );

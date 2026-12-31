@@ -9,7 +9,7 @@ import {
   Save,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { getErrorMessage, getTodayWITA } from "@/lib/date";
+import { getErrorMessage, getTodayWITA, getWITAHourMinute } from "@/lib/date";
 
 export interface UserOption {
   id: string;
@@ -86,27 +86,27 @@ export function AdminAttendanceModal({
   useEffect(() => {
     if (!isOpen) return;
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+
     const id = requestAnimationFrame(() => {
       setError(null);
       if (mode === "edit" && attendanceData) {
         setSelectedUserId(attendanceData.user_id);
         setAttendanceDate(attendanceData.attendance_date || "");
-        
-        // Format check-in & check-out to HH:MM if available
+
+        // Format check-in & check-out to HH:MM in WITA regardless of browser timezone
         if (attendanceData.check_in) {
-          const d = new Date(attendanceData.check_in);
-          const hh = String(d.getHours()).padStart(2, "0");
-          const mm = String(d.getMinutes()).padStart(2, "0");
-          setCheckInTime(`${hh}:${mm}`);
+          const { hour, minute } = getWITAHourMinute(new Date(attendanceData.check_in));
+          setCheckInTime(`${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`);
         } else {
           setCheckInTime("");
         }
 
         if (attendanceData.check_out) {
-          const d = new Date(attendanceData.check_out);
-          const hh = String(d.getHours()).padStart(2, "0");
-          const mm = String(d.getMinutes()).padStart(2, "0");
-          setCheckOutTime(`${hh}:${mm}`);
+          const { hour, minute } = getWITAHourMinute(new Date(attendanceData.check_out));
+          setCheckOutTime(`${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`);
         } else {
           setCheckOutTime("");
         }
@@ -147,8 +147,12 @@ export function AdminAttendanceModal({
       }
     });
 
-    return () => cancelAnimationFrame(id);
-  }, [isOpen, mode, attendanceData, usersList]);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      cancelAnimationFrame(id);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, mode, attendanceData, usersList, onClose]);
 
   if (!isOpen) return null;
 
@@ -169,8 +173,17 @@ export function AdminAttendanceModal({
     try {
       setLoading(true);
 
-      const payloadDistIn = distanceIn ? parseFloat(distanceIn) : undefined;
-      const payloadDistOut = distanceOut ? parseFloat(distanceOut) : undefined;
+      const payloadDistIn = distanceIn !== "" ? parseFloat(distanceIn) : undefined;
+      const payloadDistOut = distanceOut !== "" ? parseFloat(distanceOut) : undefined;
+
+      if (payloadDistIn !== undefined && (Number.isNaN(payloadDistIn) || payloadDistIn < 0)) {
+        setError("Jarak masuk harus berupa angka 0 atau lebih.");
+        return;
+      }
+      if (payloadDistOut !== undefined && (Number.isNaN(payloadDistOut) || payloadDistOut < 0)) {
+        setError("Jarak pulang harus berupa angka 0 atau lebih.");
+        return;
+      }
 
       if (mode === "create") {
         const res = await api.post("/admin/attendance", {
@@ -214,7 +227,12 @@ export function AdminAttendanceModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div
+      className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admin-attendance-modal-title"
+    >
       <div className="relative w-full max-w-xl bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xl text-slate-900 flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/90">
@@ -225,7 +243,7 @@ export function AdminAttendanceModal({
               <ShieldCheck size={20} />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">
+              <h2 id="admin-attendance-modal-title" className="text-base font-bold text-slate-900">
                 {mode === "create" ? "Tambah Data Presensi Manual" : "Edit Data Presensi"}
               </h2>
               <p className="text-xs text-slate-500">
@@ -237,7 +255,9 @@ export function AdminAttendanceModal({
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Tutup"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
           >
             <X size={16} />
@@ -447,6 +467,22 @@ export function AdminAttendanceModal({
               className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 resize-none transition-all"
             />
           </div>
+
+          {/* Audit Reason (Edit mode) */}
+          {mode === "edit" && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Alasan Perubahan (Audit Log)
+              </label>
+              <input
+                type="text"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Contoh: Koreksi jam/jarak berdasarkan konfirmasi mentor"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 transition-all"
+              />
+            </div>
+          )}
 
           {/* Submit Buttons */}
           <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">

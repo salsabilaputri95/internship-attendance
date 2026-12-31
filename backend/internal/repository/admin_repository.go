@@ -24,6 +24,8 @@ type AdminRepository interface {
 	GetUsersList(ctx context.Context) ([]model.AdminUserListItem, error)
 	CreateAuditCorrection(ctx context.Context, corr *model.AttendanceCorrection) error
 	GetCorrectionsByAttendanceID(ctx context.Context, attendanceID uuid.UUID) ([]model.AttendanceCorrectionWithUser, error)
+	CreateInternWithUser(ctx context.Context, user *model.User, intern *model.Intern) error
+	UpdateInternWithUser(ctx context.Context, internID uuid.UUID, userID uuid.UUID, name, email string, passwordHash *string, intern *model.Intern) error
 }
 
 type adminRepository struct {
@@ -578,4 +580,98 @@ func (r *adminRepository) GetCorrectionsByAttendanceID(ctx context.Context, atte
 	}
 
 	return list, nil
+}
+
+func (r *adminRepository) CreateInternWithUser(ctx context.Context, user *model.User, intern *model.Intern) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to start transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	now := time.Now()
+	if user.ID == uuid.Nil {
+		user.ID = uuid.New()
+	}
+	user.CreatedAt = now
+	user.UpdatedAt = now
+
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO users (id, name, email, password_hash, role, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	`, user.ID, user.Name, user.Email, user.PasswordHash, user.Role, user.CreatedAt, user.UpdatedAt); err != nil {
+		return fmt.Errorf("failed to insert intern user: %w", err)
+	}
+
+	if intern.ID == uuid.Nil {
+		intern.ID = uuid.New()
+	}
+	intern.UserID = user.ID
+	intern.CreatedAt = now
+	intern.UpdatedAt = now
+
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO interns (id, user_id, university, major, phone, supervisor_id, start_date, end_date, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+	`, intern.ID, intern.UserID, intern.University, intern.Major, intern.Phone,
+		intern.SupervisorID, intern.StartDate, intern.EndDate, intern.Status,
+		intern.CreatedAt, intern.UpdatedAt); err != nil {
+		return fmt.Errorf("failed to insert intern profile: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit create intern transaction: %w", err)
+	}
+	return nil
+}
+
+func (r *adminRepository) UpdateInternWithUser(ctx context.Context, internID uuid.UUID, userID uuid.UUID, name, email string, passwordHash *string, intern *model.Intern) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to start transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	now := time.Now()
+	if passwordHash != nil {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE users
+			SET name = $1, email = $2, password_hash = $3, updated_at = $4
+			WHERE id = $5
+		`, name, email, *passwordHash, now, userID); err != nil {
+			return fmt.Errorf("failed to update intern user with password: %w", err)
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE users
+			SET name = $1, email = $2, updated_at = $3
+			WHERE id = $4
+		`, name, email, now, userID); err != nil {
+			return fmt.Errorf("failed to update intern user: %w", err)
+		}
+	}
+
+	res, err := tx.ExecContext(ctx, `
+		UPDATE interns
+		SET university = $1, major = $2, phone = $3, supervisor_id = $4,
+		    start_date = $5, end_date = $6, status = $7, updated_at = $8
+		WHERE id = $9
+	`, intern.University, intern.Major, intern.Phone, intern.SupervisorID,
+		intern.StartDate, intern.EndDate, intern.Status, now, internID)
+	if err != nil {
+		return fmt.Errorf("failed to update intern profile: %w", err)
+	}
+
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to verify updated intern rows: %w", err)
+	}
+	if rows == 0 {
+		return errors.New("data peserta magang tidak ditemukan")
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit update intern transaction: %w", err)
+	}
+	return nil
 }

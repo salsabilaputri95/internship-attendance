@@ -149,3 +149,56 @@ func (h *AdminHandler) GetUsersList(w http.ResponseWriter, r *http.Request) {
 
 	utils.SuccessResponse(w, http.StatusOK, "Daftar pengguna berhasil dimuat", list)
 }
+
+func (h *AdminHandler) ListInterns(w http.ResponseWriter, r *http.Request) {
+	status := r.URL.Query().Get("status")
+	list, err := h.adminService.ListInterns(r.Context(), status)
+	if err != nil {
+		log.Printf("[AdminHandler] ListInterns error: %v", err)
+		utils.ErrorResponse(w, http.StatusInternalServerError, "Gagal memuat daftar peserta magang", nil)
+		return
+	}
+
+	utils.SuccessResponse(w, http.StatusOK, "Daftar peserta magang berhasil dimuat", list)
+}
+
+func (h *AdminHandler) CreateIntern(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var req model.AdminCreateInternRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload peserta magang tidak valid", nil)
+		return
+	}
+
+	created, err := h.adminService.CreateIntern(r.Context(), &req)
+	if err != nil {
+		utils.ErrorResponse(w, http.StatusBadRequest, err.Error(), nil)
+		return
+	}
+
+	utils.SuccessResponse(w, http.StatusCreated, "Data peserta magang berhasil ditambahkan", created)
+}
+
+func (h *AdminHandler) UpdateIntern(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	internID, err := uuid.Parse(idStr)
+	if err != nil {
+		utils.ErrorResponse(w, http.StatusBadRequest, "ID peserta magang tidak valid", nil)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var req model.AdminUpdateInternRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload peserta magang tidak valid", nil)
+		return
+	}
+
+	updated, err := h.adminService.UpdateIntern(r.Context(), internID, &req)
+	if err != nil {
+		utils.ErrorResponse(w, http.StatusBadRequest, err.Error(), nil)
+		return
+	}
+
+	utils.SuccessResponse(w, http.StatusOK, "Data peserta magang berhasil diperbarui", updated)
+}

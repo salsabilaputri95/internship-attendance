@@ -54,3 +54,29 @@ type InternWithUser struct {
 	AttendanceSummary AttendanceSummary `json:"attendance_summary"`
 }
 
+type AdminCreateInternRequest struct {
+	Name         string       `json:"name"`
+	Email        string       `json:"email"`
+	Password     string       `json:"password"`
+	University   string       `json:"university"`
+	Major        string       `json:"major"`
+	Phone        *string      `json:"phone,omitempty"`
+	SupervisorID *uuid.UUID   `json:"supervisor_id,omitempty"`
+	StartDate    string       `json:"start_date"`
+	EndDate      string       `json:"end_date"`
+	Status       InternStatus `json:"status"`
+}
+
+type AdminUpdateInternRequest struct {
+	Name         string       `json:"name"`
+	Email        string       `json:"email"`
+	Password     *string      `json:"password,omitempty"`
+	University   string       `json:"university"`
+	Major        string       `json:"major"`
+	Phone        *string      `json:"phone,omitempty"`
+	SupervisorID *uuid.UUID   `json:"supervisor_id,omitempty"`
+	StartDate    string       `json:"start_date"`
+	EndDate      string       `json:"end_date"`
+	Status       InternStatus `json:"status"`
+}
+
