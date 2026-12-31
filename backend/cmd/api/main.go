@@ -72,7 +72,7 @@ func main() {
 	adminService := service.NewAdminService(adminRepo, userRepo, internRepo, locRepo)
 
 	// 5. Handlers
-	authHandler := handler.NewAuthHandler(authService, strings.EqualFold(cfg.AppEnv, "production"))
+	authHandler := handler.NewAuthHandler(authService, cfg.CookieSecure)
 	attHandler := handler.NewAttendanceHandler(attService)
 	mentorHandler := handler.NewMentorHandler(mentorService)
 	locHandler := handler.NewLocationHandler(locService)

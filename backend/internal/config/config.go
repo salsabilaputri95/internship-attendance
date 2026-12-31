@@ -24,6 +24,7 @@ type Config struct {
 	AppBaseURL          string
 	AllowedOrigins      []string
 	TrustProxy          bool
+	CookieSecure        bool
 	LateCutoffHour      int
 	LateCutoffMinute    int
 	SuperAdminEmail     string
@@ -58,6 +59,8 @@ func LoadConfig() *Config {
 		SuperAdminPassword:  getEnv("SUPERADMIN_PASSWORD", ""),
 		SuperAdminForceSync: getEnvBool("SUPERADMIN_FORCE_SYNC", false),
 	}
+
+	cfg.CookieSecure = getEnvBool("COOKIE_SECURE", strings.HasPrefix(strings.ToLower(cfg.AppBaseURL), "https://"))
 
 	if strings.EqualFold(cfg.AppEnv, "production") &&
 		(cfg.JWTSecret == "" || cfg.JWTSecret == "super-secret-jwt-key-bps-jeneponto-2026") {
