@@ -51,9 +51,10 @@ func (h *LocationHandler) UpdateLocation(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req service.UpdateLocationRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, "Payload tidak valid", err.Error())
+		utils.ErrorResponse(w, http.StatusBadRequest, "Payload tidak valid", nil)
 		return
 	}
 

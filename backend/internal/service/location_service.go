@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -50,20 +52,33 @@ func (s *locationService) UpdateLocation(ctx context.Context, id uuid.UUID, req 
 		return nil, errors.New("location not found")
 	}
 
-	if req.Name != "" {
-		loc.Name = req.Name
+	if strings.TrimSpace(req.Name) != "" {
+		loc.Name = strings.TrimSpace(req.Name)
 	}
 	if req.Latitude != 0 {
+		if math.IsNaN(req.Latitude) || math.IsInf(req.Latitude, 0) || req.Latitude < -90 || req.Latitude > 90 {
+			return nil, errors.New("latitude harus berada di antara -90 dan 90")
+		}
 		loc.Latitude = req.Latitude
 	}
 	if req.Longitude != 0 {
+		if math.IsNaN(req.Longitude) || math.IsInf(req.Longitude, 0) || req.Longitude < -180 || req.Longitude > 180 {
+			return nil, errors.New("longitude harus berada di antara -180 dan 180")
+		}
 		loc.Longitude = req.Longitude
 	}
 	if req.Radius > 0 {
+		if math.IsNaN(req.Radius) || math.IsInf(req.Radius, 0) || req.Radius < 10 || req.Radius > 10000 {
+			return nil, errors.New("radius geofence harus berada di antara 10 dan 10000 meter")
+		}
 		loc.Radius = req.Radius
 	}
-	if req.Status != "" {
-		loc.Status = req.Status
+	if strings.TrimSpace(req.Status) != "" {
+		status := strings.ToLower(strings.TrimSpace(req.Status))
+		if status != "active" && status != "inactive" {
+			return nil, errors.New("status lokasi harus 'active' atau 'inactive'")
+		}
+		loc.Status = status
 	}
 
 	if err := s.locRepo.UpdateLocation(ctx, loc); err != nil {

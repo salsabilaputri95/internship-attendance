@@ -15,6 +15,7 @@ import (
 
 type UserRepository interface {
 	GetByEmail(ctx context.Context, email string) (*model.User, error)
+	GetByLoginIdentifier(ctx context.Context, identifier string) (*model.User, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*model.User, error)
 	CreateUser(ctx context.Context, user *model.User) error
 	UpdatePassword(ctx context.Context, userID uuid.UUID, passwordHash string) error
@@ -32,7 +33,7 @@ func (r *userRepository) GetByEmail(ctx context.Context, email string) (*model.U
 	query := `
 		SELECT id, name, email, password_hash, role, created_at, updated_at
 		FROM users
-		WHERE LOWER(email) = LOWER($1) OR LOWER(name) = LOWER($1)
+		WHERE LOWER(email) = LOWER($1)
 		LIMIT 1
 	`
 
@@ -45,6 +46,28 @@ func (r *userRepository) GetByEmail(ctx context.Context, email string) (*model.U
 			return nil, nil
 		}
 		return nil, fmt.Errorf("failed to get user by email: %w", err)
+	}
+
+	return &u, nil
+}
+
+func (r *userRepository) GetByLoginIdentifier(ctx context.Context, identifier string) (*model.User, error) {
+	query := `
+		SELECT id, name, email, password_hash, role, created_at, updated_at
+		FROM users
+		WHERE LOWER(email) = LOWER($1) OR (role = 'admin' AND LOWER(name) = LOWER($1))
+		LIMIT 1
+	`
+
+	var u model.User
+	err := r.db.QueryRowContext(ctx, query, identifier).Scan(
+		&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt, &u.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get user by login identifier: %w", err)
 	}
 
 	return &u, nil

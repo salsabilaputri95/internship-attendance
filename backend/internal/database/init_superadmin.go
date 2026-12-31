@@ -7,10 +7,12 @@ import (
 	"log"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"bps-attendance-backend/internal/config"
 )
 
-// EnsureSuperAdminAndSchema guarantees that the thinkerstone admin user and required schema constraints are in place.
-func (db *DB) EnsureSuperAdminAndSchema(ctx context.Context) error {
+// EnsureSuperAdminAndSchema guarantees required schema constraints are in place and optionally bootstraps a Super Admin from env config.
+func (db *DB) EnsureSuperAdminAndSchema(ctx context.Context, cfg *config.Config) error {
 	// 1. Update Attendance Status Check Constraint to include SAKIT if not present
 	alterStatusConstraint := `
 		DO $$ 
@@ -60,8 +62,12 @@ func (db *DB) EnsureSuperAdminAndSchema(ctx context.Context) error {
 		log.Printf("[InitDB] Warning backfilling attendance user_id: %v", err)
 	}
 
-	// 4. Upsert Super Admin user: thinkerstone (password: stone!23)
-	hash, err := bcrypt.GenerateFromPassword([]byte("stone!23"), bcrypt.DefaultCost)
+	// 4. Optional Super Admin bootstrap strictly from environment configuration
+	if cfg == nil || cfg.SuperAdminEmail == "" || cfg.SuperAdminPassword == "" {
+		return nil
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(cfg.SuperAdminPassword), bcrypt.DefaultCost)
 	if err != nil {
 		return fmt.Errorf("failed to hash superadmin password: %w", err)
 	}
@@ -69,12 +75,10 @@ func (db *DB) EnsureSuperAdminAndSchema(ctx context.Context) error {
 	var existingID string
 	checkQuery := `
 		SELECT id FROM users 
-		WHERE LOWER(email) = LOWER('thinkerstone@bps.go.id') 
-		   OR LOWER(email) = LOWER('thinkerstone')
-		   OR LOWER(name) = LOWER('thinkerstone')
+		WHERE LOWER(email) = LOWER($1)
 		LIMIT 1
 	`
-	err = db.QueryRowContext(ctx, checkQuery).Scan(&existingID)
+	err = db.QueryRowContext(ctx, checkQuery, cfg.SuperAdminEmail).Scan(&existingID)
 	if err != nil && err != sql.ErrNoRows {
 		log.Printf("[InitDB] Warning checking superadmin user: %v", err)
 	}
@@ -82,58 +86,23 @@ func (db *DB) EnsureSuperAdminAndSchema(ctx context.Context) error {
 	if err == sql.ErrNoRows || existingID == "" {
 		insertQuery := `
 			INSERT INTO users (name, email, password_hash, role)
-			VALUES ('thinkerstone', 'thinkerstone@bps.go.id', $1, 'admin')
+			VALUES ('thinkerstone', $1, $2, 'admin')
 		`
-		if _, err := db.ExecContext(ctx, insertQuery, string(hash)); err != nil {
-			return fmt.Errorf("failed to insert superadmin thinkerstone: %w", err)
+		if _, err := db.ExecContext(ctx, insertQuery, cfg.SuperAdminEmail, string(hash)); err != nil {
+			return fmt.Errorf("failed to insert superadmin user: %w", err)
 		}
-		log.Println("[InitDB] ✓ Super Admin user 'thinkerstone' created successfully!")
-	} else {
+		log.Println("[InitDB] ✓ Super Admin user created from environment config.")
+	} else if cfg.SuperAdminForceSync {
 		updateQuery := `
 			UPDATE users 
 			SET password_hash = $1, role = 'admin', updated_at = CURRENT_TIMESTAMP
 			WHERE id = $2
 		`
 		if _, err := db.ExecContext(ctx, updateQuery, string(hash), existingID); err != nil {
-			log.Printf("[InitDB] Warning updating superadmin password: %v", err)
+			log.Printf("[InitDB] Warning syncing superadmin password: %v", err)
 		} else {
-			log.Println("[InitDB] ✓ Super Admin user 'thinkerstone' password synced.")
+			log.Println("[InitDB] ✓ Super Admin password synced (SUPERADMIN_FORCE_SYNC=true).")
 		}
-	}
-
-	// 5. Auto-sync attendance status for all records based on 07:30 WITA threshold (excluding IZIN/SAKIT)
-	syncHadirQuery := `
-		UPDATE attendance
-		SET status = 'HADIR'
-		WHERE check_in IS NOT NULL
-		  AND status = 'TERLAMBAT'
-		  AND (
-		      EXTRACT(HOUR FROM (check_in AT TIME ZONE 'Asia/Makassar')) < 7 
-		      OR (
-		          EXTRACT(HOUR FROM (check_in AT TIME ZONE 'Asia/Makassar')) = 7 
-		          AND EXTRACT(MINUTE FROM (check_in AT TIME ZONE 'Asia/Makassar')) <= 30
-		      )
-		  );
-	`
-	if _, err := db.ExecContext(ctx, syncHadirQuery); err != nil {
-		log.Printf("[InitDB] Warning syncing HADIR status: %v", err)
-	}
-
-	syncTerlambatQuery := `
-		UPDATE attendance
-		SET status = 'TERLAMBAT'
-		WHERE check_in IS NOT NULL
-		  AND status = 'HADIR'
-		  AND (
-		      EXTRACT(HOUR FROM (check_in AT TIME ZONE 'Asia/Makassar')) > 7 
-		      OR (
-		          EXTRACT(HOUR FROM (check_in AT TIME ZONE 'Asia/Makassar')) = 7 
-		          AND EXTRACT(MINUTE FROM (check_in AT TIME ZONE 'Asia/Makassar')) > 30
-		      )
-		  );
-	`
-	if _, err := db.ExecContext(ctx, syncTerlambatQuery); err != nil {
-		log.Printf("[InitDB] Warning syncing TERLAMBAT status: %v", err)
 	}
 
 	return nil

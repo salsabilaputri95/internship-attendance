@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 
@@ -10,9 +11,20 @@ import (
 	"github.com/google/uuid"
 
 	"bps-attendance-backend/internal/middleware"
+	"bps-attendance-backend/internal/model"
 	"bps-attendance-backend/internal/service"
 	"bps-attendance-backend/internal/utils"
 )
+
+func validateCoordinates(lat, lon float64) bool {
+	if math.IsNaN(lat) || math.IsInf(lat, 0) || lat < -90 || lat > 90 {
+		return false
+	}
+	if math.IsNaN(lon) || math.IsInf(lon, 0) || lon < -180 || lon > 180 {
+		return false
+	}
+	return true
+}
 
 type AttendanceHandler struct {
 	attService service.AttendanceService
@@ -29,9 +41,10 @@ func (h *AttendanceHandler) CheckIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Parse multipart form with max 10MB memory limit
-	if err := r.ParseMultipartForm(10 << 20); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, "Gagal memproses form-data", err.Error())
+	// Limit request body size (5MB max) and parse multipart form
+	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	if err := r.ParseMultipartForm(5 << 20); err != nil {
+		utils.ErrorResponse(w, http.StatusBadRequest, "Gagal memproses form-data atau ukuran melebihi batas 5MB", nil)
 		return
 	}
 
@@ -49,6 +62,11 @@ func (h *AttendanceHandler) CheckIn(w http.ResponseWriter, r *http.Request) {
 	longitude, err := strconv.ParseFloat(lonStr, 64)
 	if err != nil {
 		utils.ErrorResponse(w, http.StatusBadRequest, "Koordinat longitude tidak valid", nil)
+		return
+	}
+
+	if !validateCoordinates(latitude, longitude) {
+		utils.ErrorResponse(w, http.StatusBadRequest, "Koordinat GPS berada di luar rentang yang valid", nil)
 		return
 	}
 
@@ -96,8 +114,10 @@ func (h *AttendanceHandler) CheckOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := r.ParseMultipartForm(10 << 20); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, "Gagal memproses form-data", err.Error())
+	// Limit request body size (5MB max) and parse multipart form
+	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	if err := r.ParseMultipartForm(5 << 20); err != nil {
+		utils.ErrorResponse(w, http.StatusBadRequest, "Gagal memproses form-data atau ukuran melebihi batas 5MB", nil)
 		return
 	}
 
@@ -115,6 +135,11 @@ func (h *AttendanceHandler) CheckOut(w http.ResponseWriter, r *http.Request) {
 	longitude, err := strconv.ParseFloat(lonStr, 64)
 	if err != nil {
 		utils.ErrorResponse(w, http.StatusBadRequest, "Koordinat longitude tidak valid", nil)
+		return
+	}
+
+	if !validateCoordinates(latitude, longitude) {
+		utils.ErrorResponse(w, http.StatusBadRequest, "Koordinat GPS berada di luar rentang yang valid", nil)
 		return
 	}
 
@@ -162,9 +187,10 @@ func (h *AttendanceHandler) SubmitLeave(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req service.LeaveRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload pengajuan izin tidak valid", err.Error())
+		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload pengajuan izin tidak valid", nil)
 		return
 	}
 
@@ -217,6 +243,12 @@ func (h *AttendanceHandler) GetHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AttendanceHandler) GetByID(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.GetAuthClaims(r.Context())
+	if !ok || claims == nil {
+		utils.ErrorResponse(w, http.StatusUnauthorized, "Sesi tidak valid", nil)
+		return
+	}
+
 	idParam := chi.URLParam(r, "id")
 	attID, err := uuid.Parse(idParam)
 	if err != nil {
@@ -228,6 +260,14 @@ func (h *AttendanceHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		utils.ErrorResponse(w, http.StatusNotFound, err.Error(), nil)
 		return
+	}
+
+	// Prevent IDOR/BOLA: interns may only read their own attendance records
+	if claims.Role == model.RoleIntern {
+		if claims.InternID == nil || detail.InternID == nil || *detail.InternID != *claims.InternID {
+			utils.ErrorResponse(w, http.StatusForbidden, "Akses ditolak: Anda tidak memiliki wewenang melihat data absensi ini", nil)
+			return
+		}
 	}
 
 	utils.SuccessResponse(w, http.StatusOK, "Detail absensi berhasil dimuat", detail)

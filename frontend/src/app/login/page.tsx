@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
+import { getErrorMessage } from "@/lib/date";
 import { Lock, Mail, ArrowRight, AlertCircle } from "lucide-react";
 
 export default function LoginPage() {
@@ -23,8 +25,8 @@ export default function LoginPage() {
     setError(null);
     try {
       await login(email, password);
-    } catch (err: any) {
-      setError(err.message || "Email atau password salah");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Email atau password salah"));
     } finally {
       setLoading(false);
     }
@@ -36,10 +38,13 @@ export default function LoginPage() {
         {/* Branding Header */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white p-2 border border-slate-200 shadow-2xs mb-3.5">
-            <img
+            <Image
               src="/logo.webp"
               alt="Logo BPS Jeneponto"
+              width={48}
+              height={48}
               className="w-full h-full object-contain"
+              priority
             />
           </div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">

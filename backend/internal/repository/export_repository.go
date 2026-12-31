@@ -52,7 +52,8 @@ func (r *exportRepository) GetExportData(ctx context.Context, internID *string, 
 			a.check_out_distance,
 			a.notes
 		FROM attendance a
-		JOIN users u ON COALESCE(a.user_id, (SELECT user_id FROM interns WHERE id = a.intern_id)) = u.id
+		LEFT JOIN interns ai ON a.intern_id = ai.id
+		JOIN users u ON COALESCE(a.user_id, ai.user_id) = u.id
 		LEFT JOIN interns i ON (a.intern_id = i.id OR i.user_id = u.id)
 		WHERE a.attendance_date BETWEEN $1::date AND $2::date
 	`
@@ -71,7 +72,7 @@ func (r *exportRepository) GetExportData(ctx context.Context, internID *string, 
 	}
 	defer rows.Close()
 
-	var list []ExportRow
+	list := make([]ExportRow, 0)
 	for rows.Next() {
 		var row ExportRow
 		if err := rows.Scan(
@@ -84,6 +85,9 @@ func (r *exportRepository) GetExportData(ctx context.Context, internID *string, 
 			return nil, fmt.Errorf("failed to scan export row: %w", err)
 		}
 		list = append(list, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating export rows: %w", err)
 	}
 
 	return list, nil

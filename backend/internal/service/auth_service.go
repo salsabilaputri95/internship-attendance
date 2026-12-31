@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -38,6 +39,7 @@ type RegisterRequest struct {
 
 type ForgotPasswordRequest struct {
 	Email       string `json:"email"`
+	University  string `json:"university"`
 	NewPassword string `json:"new_password"`
 }
 
@@ -67,7 +69,7 @@ func (s *authService) Login(ctx context.Context, req *LoginRequest) (*LoginRespo
 		return nil, errors.New("email dan password wajib diisi")
 	}
 
-	user, err := s.userRepo.GetByEmail(ctx, strings.TrimSpace(req.Email))
+	user, err := s.userRepo.GetByLoginIdentifier(ctx, strings.TrimSpace(req.Email))
 	if err != nil {
 		return nil, fmt.Errorf("error finding user: %w", err)
 	}
@@ -180,13 +182,14 @@ func (s *authService) RegisterIntern(ctx context.Context, req *RegisterRequest) 
 	}
 
 	// 2. Create Intern Profile
-	startDate := req.StartDate
+	nowWITA := time.Now().In(time.FixedZone("WITA", 8*3600))
+	startDate := strings.TrimSpace(req.StartDate)
 	if startDate == "" {
-		startDate = "2026-08-10"
+		startDate = nowWITA.Format("2006-01-02")
 	}
-	endDate := req.EndDate
+	endDate := strings.TrimSpace(req.EndDate)
 	if endDate == "" {
-		endDate = "2027-02-09"
+		endDate = nowWITA.AddDate(0, 6, 0).Format("2006-01-02")
 	}
 
 	internID := uuid.New()
@@ -231,6 +234,7 @@ func (s *authService) RegisterIntern(ctx context.Context, req *RegisterRequest) 
 
 func (s *authService) ResetPassword(ctx context.Context, req *ForgotPasswordRequest) error {
 	email := strings.TrimSpace(strings.ToLower(req.Email))
+	university := strings.TrimSpace(req.University)
 	if email == "" || req.NewPassword == "" {
 		return errors.New("email dan kata sandi baru wajib diisi")
 	}
@@ -244,7 +248,23 @@ func (s *authService) ResetPassword(ctx context.Context, req *ForgotPasswordRequ
 		return fmt.Errorf("error verifying user: %w", err)
 	}
 	if user == nil {
-		return errors.New("alamat email tidak ditemukan dalam sistem")
+		return errors.New("data verifikasi tidak cocok atau akun tidak ditemukan")
+	}
+
+	if user.Role == model.RoleAdmin || user.Role == model.RoleMentor {
+		return errors.New("reset kata sandi mandiri tidak diizinkan untuk akun Mentor atau Admin. Hubungi administrator sistem")
+	}
+
+	if university == "" {
+		return errors.New("asal universitas/sekolah terdaftar wajib diisi untuk verifikasi")
+	}
+
+	intern, err := s.internRepo.GetByUserID(ctx, user.ID)
+	if err != nil {
+		return fmt.Errorf("error verifying intern profile: %w", err)
+	}
+	if intern == nil || !strings.EqualFold(strings.TrimSpace(intern.University), university) {
+		return errors.New("data verifikasi tidak cocok atau akun tidak ditemukan")
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)

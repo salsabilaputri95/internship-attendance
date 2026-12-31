@@ -4,22 +4,23 @@ const getBaseUrl = (): string => {
   return "/api";
 };
 
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success: boolean;
   message: string;
   data?: T;
-  error?: any;
+  error?: unknown;
 }
 
 export const api = {
   getToken(): string | null {
-    if (typeof window === "undefined") return null;
-    return localStorage.getItem("bps_auth_token");
+    // JWT is stored in an HttpOnly cookie set by the backend; never expose it to JS storage.
+    return null;
   },
 
-  setToken(token: string) {
+  setToken(_token: string) {
+    void _token;
     if (typeof window !== "undefined") {
-      localStorage.setItem("bps_auth_token", token);
+      localStorage.removeItem("bps_auth_token");
     }
   },
 
@@ -29,18 +30,13 @@ export const api = {
     }
   },
 
-  async request<T = any>(
+  async request<T = unknown>(
     endpoint: string,
     options: RequestInit = {}
   ): Promise<ApiResponse<T>> {
-    const token = this.getToken();
     const headers: Record<string, string> = {
       ...(options.headers as Record<string, string>),
     };
-
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
 
     // Default to JSON if body is not FormData
     if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
@@ -55,35 +51,40 @@ export const api = {
       const response = await fetch(url, {
         ...options,
         headers,
+        credentials: "include",
       });
 
       const text = await response.text();
-      let data: any;
+      let data: Partial<ApiResponse<T>> = {};
       try {
-        data = text ? JSON.parse(text) : {};
+        data = text ? (JSON.parse(text) as Partial<ApiResponse<T>>) : {};
       } catch {
         if (!response.ok) {
           throw new Error(text || `HTTP error! status: ${response.status}`);
         }
-        data = { message: text };
+        data = { success: true, message: text };
       }
 
       if (!response.ok) {
-        throw new Error(data.message || data.error || `Request failed with status ${response.status}`);
+        const errMsg =
+          data.message ||
+          (typeof data.error === "string" ? data.error : "") ||
+          `Request failed with status ${response.status}`;
+        throw new Error(errMsg);
       }
 
-      return data;
-    } catch (error: any) {
+      return data as ApiResponse<T>;
+    } catch (error: unknown) {
       console.error(`API Error [${endpoint}]:`, error);
       throw error;
     }
   },
 
-  get<T = any>(endpoint: string, options: RequestInit = {}) {
+  get<T = unknown>(endpoint: string, options: RequestInit = {}) {
     return this.request<T>(endpoint, { ...options, method: "GET" });
   },
 
-  post<T = any>(endpoint: string, body?: any, options: RequestInit = {}) {
+  post<T = unknown>(endpoint: string, body?: unknown, options: RequestInit = {}) {
     const isFormData = body instanceof FormData;
     return this.request<T>(endpoint, {
       ...options,
@@ -92,7 +93,7 @@ export const api = {
     });
   },
 
-  put<T = any>(endpoint: string, body?: any, options: RequestInit = {}) {
+  put<T = unknown>(endpoint: string, body?: unknown, options: RequestInit = {}) {
     const isFormData = body instanceof FormData;
     return this.request<T>(endpoint, {
       ...options,
@@ -101,7 +102,7 @@ export const api = {
     });
   },
 
-  delete<T = any>(endpoint: string, options: RequestInit = {}) {
+  delete<T = unknown>(endpoint: string, options: RequestInit = {}) {
     return this.request<T>(endpoint, { ...options, method: "DELETE" });
   },
 };

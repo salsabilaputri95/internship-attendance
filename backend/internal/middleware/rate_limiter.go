@@ -1,30 +1,34 @@
 package middleware
 
 import (
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
 
-// RateLimiter is a simple in-memory token bucket per IP rate limiter.
+// RateLimiter is a simple in-memory fixed-window per IP rate limiter.
 type RateLimiter struct {
-	mu       sync.Mutex
-	counters map[string]*rateBucket
-	limit    int           // max requests
-	window   time.Duration // per window duration
+	mu         sync.Mutex
+	counters   map[string]*rateBucket
+	limit      int           // max requests
+	window     time.Duration // per window duration
+	trustProxy bool
 }
 
 type rateBucket struct {
-	count     int
-	resetAt   time.Time
+	count   int
+	resetAt time.Time
 }
 
 // NewRateLimiter creates a rate limiter with a max request count per time window.
-func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
+func NewRateLimiter(limit int, window time.Duration, trustProxy bool) *RateLimiter {
 	rl := &RateLimiter{
-		counters: make(map[string]*rateBucket),
-		limit:    limit,
-		window:   window,
+		counters:   make(map[string]*rateBucket),
+		limit:      limit,
+		window:     window,
+		trustProxy: trustProxy,
 	}
 	// Background cleanup goroutine to avoid unbounded memory growth
 	go func() {
@@ -46,7 +50,7 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 // Limit returns an HTTP middleware that enforces the rate limit per remote IP.
 func (rl *RateLimiter) Limit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip := realIP(r)
+		ip := realIP(r, rl.trustProxy)
 
 		rl.mu.Lock()
 		bucket, exists := rl.counters[ip]
@@ -66,7 +70,7 @@ func (rl *RateLimiter) Limit(next http.Handler) http.Handler {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Retry-After", "60")
 			w.WriteHeader(http.StatusTooManyRequests)
-			w.Write([]byte(`{"success":false,"message":"Terlalu banyak permintaan. Coba lagi dalam beberapa saat (Rate limit exceeded)."}`))
+			_, _ = w.Write([]byte(`{"success":false,"message":"Terlalu banyak permintaan. Coba lagi dalam beberapa saat (Rate limit exceeded)."}`))
 			return
 		}
 
@@ -74,13 +78,22 @@ func (rl *RateLimiter) Limit(next http.Handler) http.Handler {
 	})
 }
 
-// realIP extracts the real client IP from common proxy headers, falling back to RemoteAddr.
-func realIP(r *http.Request) string {
-	if ip := r.Header.Get("X-Forwarded-For"); ip != "" {
-		return ip
+// realIP extracts the client IP, only trusting proxy headers when explicitly enabled.
+func realIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := strings.TrimSpace(parts[0]); ip != "" {
+				return ip
+			}
+		}
+		if ip := strings.TrimSpace(r.Header.Get("X-Real-IP")); ip != "" {
+			return ip
+		}
 	}
-	if ip := r.Header.Get("X-Real-IP"); ip != "" {
-		return ip
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil && host != "" {
+		return host
 	}
 	return r.RemoteAddr
 }

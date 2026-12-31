@@ -7,8 +7,22 @@ import { Navbar } from "@/components/Navbar";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Presensi Magang — BPS Kabupaten Jeneponto",
-  description: "Sistem Manajemen & Monitoring Presensi Peserta Magang BPS Kabupaten Jeneponto",
+  title: {
+    default: "Presensi Magang — BPS Kabupaten Jeneponto",
+    template: "%s | Presensi Magang BPS Jeneponto",
+  },
+  description: "Sistem Manajemen & Monitoring Presensi Peserta Magang BPS Kabupaten Jeneponto berbasis GPS Geofencing.",
+  openGraph: {
+    title: "Presensi Magang — BPS Kabupaten Jeneponto",
+    description: "Sistem Manajemen & Monitoring Presensi Peserta Magang BPS Kabupaten Jeneponto berbasis GPS Geofencing.",
+    type: "website",
+    locale: "id_ID",
+    siteName: "Presensi Magang BPS Jeneponto",
+  },
+  robots: {
+    index: false,
+    follow: false,
+  },
   icons: {
     icon: "/logo.webp",
     shortcut: "/logo.webp",

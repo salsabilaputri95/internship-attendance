@@ -15,6 +15,7 @@ frontend/.env.development.local
 backend/bin/
 backend/.env
 backend/uploads/
+*.exe
 
 # General Environment & OS
 .env

@@ -14,8 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Index for faster authentication lookup
-CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+-- Index for role filtering (email already has a UNIQUE constraint index)
 CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 
 -- ==========================================
@@ -35,7 +34,7 @@ CREATE TABLE IF NOT EXISTS interns (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_interns_user_id ON interns(user_id);
+-- Note: user_id already has a UNIQUE constraint index
 CREATE INDEX IF NOT EXISTS idx_interns_supervisor_id ON interns(supervisor_id);
 CREATE INDEX IF NOT EXISTS idx_interns_status ON interns(status);
 
@@ -58,7 +57,8 @@ CREATE TABLE IF NOT EXISTS locations (
 -- ==========================================
 CREATE TABLE IF NOT EXISTS attendance (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    intern_id UUID NOT NULL REFERENCES interns(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    intern_id UUID REFERENCES interns(id) ON DELETE CASCADE,
     attendance_date DATE NOT NULL,
     
     -- Check In Data
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS attendance (
     check_out_photo_url TEXT,
     
     -- Status & Notes
-    status VARCHAR(20) NOT NULL DEFAULT 'BELUM_HADIR' CHECK (status IN ('HADIR', 'TERLAMBAT', 'IZIN', 'ALPHA', 'BELUM_HADIR')),
+    status VARCHAR(20) NOT NULL DEFAULT 'BELUM_HADIR' CHECK (status IN ('HADIR', 'TERLAMBAT', 'IZIN', 'SAKIT', 'ALPHA', 'BELUM_HADIR')),
     notes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS attendance (
     CONSTRAINT uq_intern_attendance_date UNIQUE (intern_id, attendance_date)
 );
 
+CREATE INDEX IF NOT EXISTS idx_attendance_user_id ON attendance(user_id);
 CREATE INDEX IF NOT EXISTS idx_attendance_intern_id ON attendance(intern_id);
 CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(attendance_date);
 CREATE INDEX IF NOT EXISTS idx_attendance_status ON attendance(status);

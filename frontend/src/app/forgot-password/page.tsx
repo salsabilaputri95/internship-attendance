@@ -3,10 +3,12 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import { Lock, Mail, ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, KeyRound } from "lucide-react";
+import { getErrorMessage } from "@/lib/date";
+import { Lock, Mail, School, ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, KeyRound } from "lucide-react";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
+  const [university, setUniversity] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -15,7 +17,7 @@ export default function ForgotPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !newPassword || !confirmPassword) {
+    if (!email || !university.trim() || !newPassword || !confirmPassword) {
       setError("Semua kolom wajib diisi");
       return;
     }
@@ -36,6 +38,7 @@ export default function ForgotPasswordPage() {
     try {
       const res = await api.post("/auth/forgot-password", {
         email: email.trim(),
+        university: university.trim(),
         new_password: newPassword,
       });
 
@@ -44,8 +47,8 @@ export default function ForgotPasswordPage() {
       } else {
         throw new Error(res.message || "Gagal mengatur ulang kata sandi");
       }
-    } catch (err: any) {
-      setError(err.message || "Terjadi kesalahan saat memproses permintaan");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Terjadi kesalahan saat memproses permintaan"));
     } finally {
       setLoading(false);
     }
@@ -113,6 +116,29 @@ export default function ForgotPasswordPage() {
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 font-medium transition-all"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Universitas / Sekolah Terdaftar
+                </label>
+                <div className="relative">
+                  <School
+                    size={15}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                  />
+                  <input
+                    type="text"
+                    value={university}
+                    onChange={(e) => setUniversity(e.target.value)}
+                    placeholder="Sesuai data saat pendaftaran"
+                    required
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 font-medium transition-all"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Reset mandiri hanya untuk Peserta Magang. Mentor/Admin hubungi administrator.
+                </p>
               </div>
 
               <div>

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -19,11 +20,11 @@ import {
 export function Navbar() {
   const { user, logout } = useAuth();
   const pathname = usePathname();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [pathname]);
+  const [openPathname, setOpenPathname] = useState<string | null>(null);
+  const mobileMenuOpen = openPathname === pathname;
+  const setMobileMenuOpen = (open: boolean) => {
+    setOpenPathname(open ? pathname : null);
+  };
 
   if (!user) return null;
 
@@ -58,10 +59,13 @@ export function Navbar() {
         {/* Brand */}
         <Link href={isAdmin ? "/admin" : isMentor ? "/mentor" : "/dashboard"} className="flex items-center gap-3 group">
           <div className="w-9 h-9 rounded-xl overflow-hidden group-hover:scale-105 transition-transform flex items-center justify-center bg-white p-1 border border-slate-200 shadow-2xs">
-            <img
+            <Image
               src="/logo.webp"
               alt="Logo BPS Jeneponto"
+              width={28}
+              height={28}
               className="w-full h-full object-contain"
+              priority
             />
           </div>
           <div>

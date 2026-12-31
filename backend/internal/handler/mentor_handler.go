@@ -77,9 +77,10 @@ func (h *MentorHandler) CorrectAttendance(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req service.CorrectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, "Payload koreksi tidak valid", err.Error())
+		utils.ErrorResponse(w, http.StatusBadRequest, "Payload koreksi tidak valid", nil)
 		return
 	}
 

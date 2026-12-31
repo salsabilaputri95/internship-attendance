@@ -1,21 +1,19 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import {
   X,
   Calendar,
-  Clock,
-  MapPin,
   Image as ImageIcon,
   LogIn,
   LogOut,
-  User,
   History,
-  ShieldCheck,
   AlertCircle,
   FileText,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/date";
 
 interface AttendanceDetail {
   id: string;
@@ -51,8 +49,8 @@ interface CorrectionLog {
   corrected_by: string;
   mentor_name: string;
   mentor_email: string;
-  old_value: any;
-  new_value: any;
+  old_value: Record<string, unknown>;
+  new_value: Record<string, unknown>;
   reason: string;
   created_at: string;
 }
@@ -74,17 +72,7 @@ export function AdminDetailModal({
   const [error, setError] = useState<string | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<{ url: string; title: string } | null>(null);
 
-  useEffect(() => {
-    if (isOpen && attendanceId) {
-      fetchDetail(attendanceId);
-    } else {
-      setData(null);
-      setCorrections([]);
-      setLoading(false);
-    }
-  }, [isOpen, attendanceId]);
-
-  const fetchDetail = async (id: string) => {
+  const fetchDetail = useCallback(async (id: string) => {
     try {
       setLoading(true);
       setError(null);
@@ -99,12 +87,25 @@ export function AdminDetailModal({
       } else {
         throw new Error(res.message || "Gagal memuat detail data absensi");
       }
-    } catch (err: any) {
-      setError(err.message || "Terjadi kesalahan saat memuat detail");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Terjadi kesalahan saat memuat detail"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      if (isOpen && attendanceId) {
+        void fetchDetail(attendanceId);
+      } else {
+        setData(null);
+        setCorrections([]);
+        setLoading(false);
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [isOpen, attendanceId, fetchDetail]);
 
   if (!isOpen) return null;
 
@@ -377,11 +378,13 @@ export function AdminDetailModal({
                 <X size={16} />
               </button>
             </div>
-            <div className="w-full aspect-square rounded-2xl overflow-hidden bg-black flex items-center justify-center">
-              <img
+            <div className="relative w-full aspect-square rounded-2xl overflow-hidden bg-black flex items-center justify-center">
+              <Image
                 src={selectedPhoto.url}
                 alt="Foto Selfie"
-                className="w-full h-full object-cover"
+                fill
+                unoptimized
+                className="object-cover"
               />
             </div>
           </div>

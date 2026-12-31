@@ -112,7 +112,7 @@ func (r *adminRepository) GetAllAttendance(ctx context.Context, search, dateStr,
 		FROM (
 			SELECT 
 				a.id,
-				COALESCE(a.user_id, (SELECT user_id FROM interns WHERE id = a.intern_id)) AS user_id,
+				COALESCE(a.user_id, ai.user_id) AS user_id,
 				a.intern_id,
 				a.attendance_date::text AS attendance_date,
 				a.check_in, a.check_in_latitude, a.check_in_longitude, a.check_in_accuracy, a.check_in_distance, a.check_in_photo_url,
@@ -122,6 +122,7 @@ func (r *adminRepository) GetAllAttendance(ctx context.Context, search, dateStr,
 				a.created_at,
 				a.updated_at
 			FROM attendance a
+			LEFT JOIN interns ai ON a.intern_id = ai.id
 
 			UNION ALL
 
@@ -245,7 +246,7 @@ func (r *adminRepository) GetAllAttendance(ctx context.Context, search, dateStr,
 	}
 	defer rows.Close()
 
-	var items []model.AdminAttendanceItem
+	items := make([]model.AdminAttendanceItem, 0)
 	for rows.Next() {
 		var item model.AdminAttendanceItem
 		var internID sql.NullString
@@ -281,6 +282,9 @@ func (r *adminRepository) GetAllAttendance(ctx context.Context, search, dateStr,
 
 		items = append(items, item)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("error iterating admin attendance rows: %w", err)
+	}
 
 	return items, totalRows, nil
 }
@@ -308,7 +312,8 @@ func (r *adminRepository) GetAttendanceByID(ctx context.Context, id uuid.UUID) (
 			a.created_at,
 			a.updated_at
 		FROM attendance a
-		JOIN users u ON COALESCE(a.user_id, (SELECT user_id FROM interns WHERE id = a.intern_id)) = u.id
+		LEFT JOIN interns ai ON a.intern_id = ai.id
+		JOIN users u ON COALESCE(a.user_id, ai.user_id) = u.id
 		LEFT JOIN interns i ON i.user_id = u.id
 		WHERE a.id = $1
 		LIMIT 1
@@ -480,7 +485,7 @@ func (r *adminRepository) GetUsersList(ctx context.Context) ([]model.AdminUserLi
 	}
 	defer rows.Close()
 
-	var list []model.AdminUserListItem
+	list := make([]model.AdminUserListItem, 0)
 	for rows.Next() {
 		var item model.AdminUserListItem
 		var internID sql.NullString
@@ -508,6 +513,9 @@ func (r *adminRepository) GetUsersList(ctx context.Context) ([]model.AdminUserLi
 		}
 
 		list = append(list, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating user list rows: %w", err)
 	}
 
 	return list, nil
@@ -551,7 +559,7 @@ func (r *adminRepository) GetCorrectionsByAttendanceID(ctx context.Context, atte
 	}
 	defer rows.Close()
 
-	var list []model.AttendanceCorrectionWithUser
+	list := make([]model.AttendanceCorrectionWithUser, 0)
 	for rows.Next() {
 		var item model.AttendanceCorrectionWithUser
 
@@ -564,6 +572,9 @@ func (r *adminRepository) GetCorrectionsByAttendanceID(ctx context.Context, atte
 		}
 
 		list = append(list, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating correction rows: %w", err)
 	}
 
 	return list, nil

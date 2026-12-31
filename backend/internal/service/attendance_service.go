@@ -10,11 +10,16 @@ import (
 
 	"github.com/google/uuid"
 
+	"bps-attendance-backend/internal/config"
 	"bps-attendance-backend/internal/model"
 	"bps-attendance-backend/internal/repository"
 	"bps-attendance-backend/internal/storage"
 	"bps-attendance-backend/internal/utils"
 )
+
+func witaNow() time.Time {
+	return time.Now().In(time.FixedZone("WITA", 8*3600))
+}
 
 type CheckInRequest struct {
 	InternID    uuid.UUID
@@ -74,10 +79,11 @@ type AttendanceService interface {
 }
 
 type attendanceService struct {
-	attRepo      repository.AttendanceRepository
-	locRepo      repository.LocationRepository
-	internRepo   repository.InternRepository
-	storageServ  storage.StorageService
+	attRepo     repository.AttendanceRepository
+	locRepo     repository.LocationRepository
+	internRepo  repository.InternRepository
+	storageServ storage.StorageService
+	cfg         *config.Config
 }
 
 func NewAttendanceService(
@@ -85,12 +91,14 @@ func NewAttendanceService(
 	locRepo repository.LocationRepository,
 	internRepo repository.InternRepository,
 	storageServ storage.StorageService,
+	cfg *config.Config,
 ) AttendanceService {
 	return &attendanceService{
 		attRepo:     attRepo,
 		locRepo:     locRepo,
 		internRepo:  internRepo,
 		storageServ: storageServ,
+		cfg:         cfg,
 	}
 }
 
@@ -119,8 +127,9 @@ func (s *attendanceService) CheckIn(ctx context.Context, req *CheckInRequest) (*
 		return nil, fmt.Errorf("lokasi Anda berjarak %.1f meter dari kantor (maksimal toleransi radius %.0f meter). Mohon lakukan absensi di dalam area kantor", distance, officeLoc.Radius)
 	}
 
-	// 4. Check if already checked in today
-	todayStr := time.Now().Format("2006-01-02")
+	// 4. Check if already checked in today (WITA)
+	nowWITA := witaNow()
+	todayStr := nowWITA.Format("2006-01-02")
 	existing, err := s.attRepo.GetByInternAndDate(ctx, req.InternID, todayStr)
 	if err != nil {
 		return nil, fmt.Errorf("error checking existing attendance: %w", err)
@@ -129,27 +138,33 @@ func (s *attendanceService) CheckIn(ctx context.Context, req *CheckInRequest) (*
 		return nil, errors.New("Anda sudah melakukan absen masuk hari ini")
 	}
 
-	// 5. Upload Selfie Photo (Optional / Disabled for fast response)
+	// 5. Upload Selfie Photo (Optional; fail loudly if provided photo is invalid)
 	var photoURLPtr *string
 	if req.PhotoReader != nil && req.PhotoSize > 0 {
 		photoURL, err := s.storageServ.UploadFile(ctx, req.PhotoName, req.PhotoType, req.PhotoReader, req.PhotoSize)
-		if err == nil {
-			photoURLPtr = &photoURL
+		if err != nil {
+			return nil, fmt.Errorf("gagal mengunggah foto selfie: %w", err)
 		}
+		photoURLPtr = &photoURL
 	}
 
-	// 6. Determine status (Hadir <= 07:30 WITA, Terlambat > 07:30 WITA)
+	// 6. Determine status based on configurable cutoff (default 07:30 WITA)
+	cutoffHour := 7
+	cutoffMinute := 30
+	if s.cfg != nil {
+		cutoffHour = s.cfg.LateCutoffHour
+		cutoffMinute = s.cfg.LateCutoffMinute
+	}
 	now := time.Now()
-	witaLoc := time.FixedZone("WITA", 8*3600)
-	nowWITA := now.In(witaLoc)
 	status := model.StatusHadir
-	if nowWITA.Hour() > 7 || (nowWITA.Hour() == 7 && nowWITA.Minute() > 30) {
+	if nowWITA.Hour() > cutoffHour || (nowWITA.Hour() == cutoffHour && nowWITA.Minute() > cutoffMinute) {
 		status = model.StatusTerlambat
 	}
 
 	// 7. Save check-in
 	att := &model.Attendance{
 		ID:               uuid.New(),
+		UserID:           &intern.UserID,
 		InternID:         &req.InternID,
 		AttendanceDate:   todayStr,
 		CheckIn:          &now,
@@ -196,8 +211,8 @@ func (s *attendanceService) CheckOut(ctx context.Context, req *CheckOutRequest) 
 		return nil, fmt.Errorf("lokasi Anda berjarak %.1f meter dari kantor (maksimal toleransi radius %.0f meter). Mohon lakukan absensi di dalam area kantor", distance, officeLoc.Radius)
 	}
 
-	// 4. Verify check-in exists for today
-	todayStr := time.Now().Format("2006-01-02")
+	// 4. Verify check-in exists for today (WITA)
+	todayStr := witaNow().Format("2006-01-02")
 	existing, err := s.attRepo.GetByInternAndDate(ctx, req.InternID, todayStr)
 	if err != nil {
 		return nil, fmt.Errorf("error checking existing attendance: %w", err)
@@ -209,12 +224,13 @@ func (s *attendanceService) CheckOut(ctx context.Context, req *CheckOutRequest) 
 		return nil, errors.New("Anda sudah melakukan absen pulang hari ini")
 	}
 
-	// 5. Upload Selfie Photo (Optional / Disabled for fast response)
+	// 5. Upload Selfie Photo (Optional; fail loudly if provided photo is invalid)
 	if req.PhotoReader != nil && req.PhotoSize > 0 {
 		photoURL, err := s.storageServ.UploadFile(ctx, req.PhotoName, req.PhotoType, req.PhotoReader, req.PhotoSize)
-		if err == nil {
-			existing.CheckOutPhotoURL = &photoURL
+		if err != nil {
+			return nil, fmt.Errorf("gagal mengunggah foto selfie: %w", err)
 		}
+		existing.CheckOutPhotoURL = &photoURL
 	}
 
 	// 6. Update Check Out
@@ -224,6 +240,14 @@ func (s *attendanceService) CheckOut(ctx context.Context, req *CheckOutRequest) 
 	existing.CheckOutLongitude = &req.Longitude
 	existing.CheckOutAccuracy = &req.Accuracy
 	existing.CheckOutDistance = &distance
+	if trimmedNotes := strings.TrimSpace(req.Notes); trimmedNotes != "" {
+		if existing.Notes != nil && strings.TrimSpace(*existing.Notes) != "" {
+			combined := fmt.Sprintf("%s | Pulang: %s", strings.TrimSpace(*existing.Notes), trimmedNotes)
+			existing.Notes = &combined
+		} else {
+			existing.Notes = &trimmedNotes
+		}
+	}
 
 	if err := s.attRepo.UpdateCheckOut(ctx, existing); err != nil {
 		return nil, fmt.Errorf("gagal memperbarui data absen pulang: %w", err)
@@ -233,7 +257,7 @@ func (s *attendanceService) CheckOut(ctx context.Context, req *CheckOutRequest) 
 }
 
 func (s *attendanceService) GetToday(ctx context.Context, internID uuid.UUID) (*TodayAttendanceResponse, error) {
-	todayStr := time.Now().Format("2006-01-02")
+	todayStr := witaNow().Format("2006-01-02")
 	att, err := s.attRepo.GetByInternAndDate(ctx, internID, todayStr)
 	if err != nil {
 		return nil, fmt.Errorf("error getting today attendance: %w", err)
@@ -294,9 +318,9 @@ func (s *attendanceService) SubmitLeave(ctx context.Context, req *LeaveRequest) 
 		return nil, errors.New("profil peserta magang tidak ditemukan atau status tidak aktif")
 	}
 
-	dateStr := req.Date
+	dateStr := strings.TrimSpace(req.Date)
 	if dateStr == "" {
-		dateStr = time.Now().Format("2006-01-02")
+		dateStr = witaNow().Format("2006-01-02")
 	}
 
 	// Check existing attendance
@@ -326,6 +350,7 @@ func (s *attendanceService) SubmitLeave(ctx context.Context, req *LeaveRequest) 
 
 	att := &model.Attendance{
 		ID:             uuid.New(),
+		UserID:         &intern.UserID,
 		InternID:       &req.InternID,
 		AttendanceDate: dateStr,
 		Status:         status,

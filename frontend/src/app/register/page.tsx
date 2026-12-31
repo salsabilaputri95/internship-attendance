@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/date";
 import {
   User,
   Mail,
@@ -89,7 +91,7 @@ export default function RegisterPage() {
         end_date: formData.end_date,
       };
 
-      const res = await api.post("/auth/register", payload);
+      const res = await api.post<{ token: string }>("/auth/register", payload);
       if (res.success && res.data) {
         api.setToken(res.data.token);
         await refreshProfile();
@@ -97,8 +99,8 @@ export default function RegisterPage() {
       } else {
         throw new Error(res.message || "Pendaftaran gagal");
       }
-    } catch (err: any) {
-      setError(err.message || "Terjadi kesalahan saat mendaftar");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Terjadi kesalahan saat mendaftar"));
     } finally {
       setLoading(false);
     }
@@ -110,10 +112,13 @@ export default function RegisterPage() {
         {/* Branding Header */}
         <div className="text-center mb-6">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-white p-2 border border-slate-200 shadow-2xs mb-3">
-            <img
+            <Image
               src="/logo.webp"
               alt="Logo BPS Jeneponto"
+              width={40}
+              height={40}
               className="w-full h-full object-contain"
+              priority
             />
           </div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">

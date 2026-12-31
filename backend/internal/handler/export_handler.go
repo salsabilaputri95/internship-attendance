@@ -3,9 +3,12 @@ package handler
 import (
 	"encoding/csv"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"bps-attendance-backend/internal/repository"
 	"bps-attendance-backend/internal/utils"
@@ -19,20 +22,35 @@ func NewExportHandler(exportRepo repository.ExportRepository) *ExportHandler {
 	return &ExportHandler{exportRepo: exportRepo}
 }
 
+// sanitizeCSVCell mitigates CSV formula injection when opened in spreadsheet apps.
+func sanitizeCSVCell(s string) string {
+	trimmed := strings.TrimLeft(s, " ")
+	if trimmed == "" {
+		return s
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + s
+	}
+	return s
+}
+
 // ExportCSV streams a CSV download of attendance records for a date range.
 // Query params: start_date (YYYY-MM-DD), end_date (YYYY-MM-DD), intern_id (optional UUID)
 func (h *ExportHandler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 	startDate := r.URL.Query().Get("start_date")
 	endDate := r.URL.Query().Get("end_date")
-	internIDParam := r.URL.Query().Get("intern_id")
+	internIDParam := strings.TrimSpace(r.URL.Query().Get("intern_id"))
 
-	// Default to current month if not provided
-	now := time.Now()
+	witaLoc := time.FixedZone("WITA", 8*3600)
+	nowWITA := time.Now().In(witaLoc)
+
+	// Default to current month (WITA) if not provided
 	if startDate == "" {
-		startDate = fmt.Sprintf("%d-%02d-01", now.Year(), now.Month())
+		startDate = fmt.Sprintf("%d-%02d-01", nowWITA.Year(), nowWITA.Month())
 	}
 	if endDate == "" {
-		endDate = now.Format("2006-01-02")
+		endDate = nowWITA.Format("2006-01-02")
 	}
 
 	// Validate date format
@@ -47,12 +65,17 @@ func (h *ExportHandler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 
 	var internIDPtr *string
 	if internIDParam != "" {
+		if _, err := uuid.Parse(internIDParam); err != nil {
+			utils.ErrorResponse(w, http.StatusBadRequest, "Format intern_id tidak valid (harus UUID)", nil)
+			return
+		}
 		internIDPtr = &internIDParam
 	}
 
 	rows, err := h.exportRepo.GetExportData(r.Context(), internIDPtr, startDate, endDate)
 	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, "Gagal mengambil data untuk export: "+err.Error(), nil)
+		log.Printf("[ExportHandler] ExportCSV error: %v", err)
+		utils.ErrorResponse(w, http.StatusInternalServerError, "Gagal mengambil data untuk export laporan", nil)
 		return
 	}
 
@@ -64,13 +87,13 @@ func (h *ExportHandler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 
 	// Write UTF-8 BOM for Excel compatibility
-	w.Write([]byte("\xEF\xBB\xBF"))
+	_, _ = w.Write([]byte("\xEF\xBB\xBF"))
 
 	writer := csv.NewWriter(w)
 	defer writer.Flush()
 
 	// CSV Header row
-	writer.Write([]string{
+	_ = writer.Write([]string{
 		"Nama Peserta",
 		"Universitas",
 		"Jurusan / Program Studi",
@@ -86,12 +109,12 @@ func (h *ExportHandler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		checkInStr := ""
 		if row.CheckIn != nil {
-			checkInStr = row.CheckIn.Format("15:04:05")
+			checkInStr = row.CheckIn.In(witaLoc).Format("15:04:05")
 		}
 
 		checkOutStr := ""
 		if row.CheckOut != nil {
-			checkOutStr = row.CheckOut.Format("15:04:05")
+			checkOutStr = row.CheckOut.In(witaLoc).Format("15:04:05")
 		}
 
 		checkInDistStr := ""
@@ -109,17 +132,17 @@ func (h *ExportHandler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 			notesStr = strings.TrimSpace(*row.Notes)
 		}
 
-		writer.Write([]string{
-			row.InternName,
-			row.InternUniversity,
-			row.InternMajor,
+		_ = writer.Write([]string{
+			sanitizeCSVCell(row.InternName),
+			sanitizeCSVCell(row.InternUniversity),
+			sanitizeCSVCell(row.InternMajor),
 			row.AttendanceDate,
 			string(row.Status),
 			checkInStr,
 			checkOutStr,
 			checkInDistStr,
 			checkOutDistStr,
-			notesStr,
+			sanitizeCSVCell(notesStr),
 		})
 	}
 }

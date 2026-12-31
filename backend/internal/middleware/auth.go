@@ -14,29 +14,35 @@ import (
 type contextKey string
 
 const (
-	UserClaimsKey contextKey = "user_claims"
+	UserClaimsKey  contextKey = "user_claims"
+	AuthCookieName string     = "bps_auth_token"
 )
 
-// AuthMiddleware validates JWT Bearer token and sets user claims into request context
+// AuthMiddleware validates JWT Bearer token or HttpOnly auth cookie and sets user claims into request context
 func AuthMiddleware(jwtSecret string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var tokenString string
 			authHeader := r.Header.Get("Authorization")
-			if authHeader == "" {
+			if authHeader != "" {
+				parts := strings.Split(authHeader, " ")
+				if len(parts) != 2 || strings.ToLower(parts[0]) != "bearer" {
+					utils.ErrorResponse(w, http.StatusUnauthorized, "Format token autentikasi tidak valid (gunakan: Bearer <token>)", nil)
+					return
+				}
+				tokenString = parts[1]
+			} else if cookie, err := r.Cookie(AuthCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
+				tokenString = strings.TrimSpace(cookie.Value)
+			}
+
+			if tokenString == "" {
 				utils.ErrorResponse(w, http.StatusUnauthorized, "Token autentikasi tidak ditemukan", nil)
 				return
 			}
 
-			parts := strings.Split(authHeader, " ")
-			if len(parts) != 2 || strings.ToLower(parts[0]) != "bearer" {
-				utils.ErrorResponse(w, http.StatusUnauthorized, "Format token autentikasi tidak valid (gunakan: Bearer <token>)", nil)
-				return
-			}
-
-			tokenString := parts[1]
 			claims, err := utils.ValidateToken(jwtSecret, tokenString)
 			if err != nil {
-				utils.ErrorResponse(w, http.StatusUnauthorized, "Token tidak valid atau telah kadaluarsa", err.Error())
+				utils.ErrorResponse(w, http.StatusUnauthorized, "Token tidak valid atau telah kadaluarsa", nil)
 				return
 			}
 

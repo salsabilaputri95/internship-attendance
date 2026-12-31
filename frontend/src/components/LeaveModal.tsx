@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, FileText, Send, AlertCircle, CheckCircle2, Calendar, Stethoscope, HeartPulse } from "lucide-react";
+import { X, FileText, Send, AlertCircle, CheckCircle2, Calendar, Stethoscope } from "lucide-react";
 import { api } from "@/lib/api";
+import { getErrorMessage, getTodayWITA } from "@/lib/date";
 
 interface LeaveModalProps {
   isOpen: boolean;
@@ -14,15 +15,22 @@ interface LeaveModalProps {
 export function LeaveModal({ isOpen, initialType = "izin", onClose, onSuccess }: LeaveModalProps) {
   const [activeTab, setActiveTab] = useState<"izin" | "sakit">(initialType);
   const [category, setCategory] = useState("Sakit (Rawat Jalan)");
-  const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(() => getTodayWITA());
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+
+    Promise.resolve().then(() => {
       setActiveTab(initialType);
+      setDate(getTodayWITA());
       if (initialType === "sakit") {
         setCategory("Sakit (Rawat Jalan)");
       } else {
@@ -30,8 +38,11 @@ export function LeaveModal({ isOpen, initialType = "izin", onClose, onSuccess }:
       }
       setError(null);
       setIsSuccess(false);
-    }
-  }, [isOpen, initialType]);
+    });
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, initialType, onClose]);
 
   const handleTabChange = (tab: "izin" | "sakit") => {
     setActiveTab(tab);
@@ -74,15 +85,20 @@ export function LeaveModal({ isOpen, initialType = "izin", onClose, onSuccess }:
       } else {
         throw new Error(res.message || `Gagal mengajukan ${activeTab === "sakit" ? "sakit" : "izin"}`);
       }
-    } catch (err: any) {
-      setError(err.message || `Gagal mengirim pengajuan ${activeTab === "sakit" ? "sakit" : "izin"}`);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, `Gagal mengirim pengajuan ${activeTab === "sakit" ? "sakit" : "izin"}`));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="leave-modal-title"
+    >
       <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xl text-slate-900">
         {/* Header */}
         <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
@@ -96,12 +112,13 @@ export function LeaveModal({ isOpen, initialType = "izin", onClose, onSuccess }:
             >
               {activeTab === "sakit" ? "Form Keterangan Sakit" : "Form Izin Tidak Hadir"}
             </span>
-            <h2 className="text-base font-bold text-slate-900 mt-1">
+            <h2 id="leave-modal-title" className="text-base font-bold text-slate-900 mt-1">
               {activeTab === "sakit" ? "Pengajuan Keterangan Sakit" : "Pengajuan Izin Kegiatan"}
             </h2>
           </div>
           <button
             onClick={onClose}
+            aria-label="Tutup"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
           >
             <X size={16} />

@@ -98,8 +98,7 @@ func ensureDatabaseExists(cfg *config.Config) {
 	}
 
 	var exists bool
-	query := fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = '%s')", cfg.DBName)
-	if err := adminDB.QueryRow(query).Scan(&exists); err != nil {
+	if err := adminDB.QueryRow("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = $1)", cfg.DBName).Scan(&exists); err != nil {
 		log.Printf("[Migrate] Error checking database existence: %v", err)
 		return
 	}

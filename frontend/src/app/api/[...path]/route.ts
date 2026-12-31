@@ -8,12 +8,27 @@ const getBackendUrl = (): string => {
   ).replace(/\/api\/?$/, "");
 };
 
+const HOP_BY_HOP_HEADERS = new Set([
+  "transfer-encoding",
+  "connection",
+  "keep-alive",
+  "content-encoding",
+]);
+
 async function handleProxy(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
 ) {
   const { path } = await params;
-  const pathStr = (path || []).join("/");
+  const segments = path || [];
+  if (segments.some((seg) => seg === ".." || seg.includes("..") || seg.includes("\\"))) {
+    return NextResponse.json(
+      { success: false, message: "Path permintaan tidak valid" },
+      { status: 400 }
+    );
+  }
+
+  const pathStr = segments.join("/");
   const search = request.nextUrl.search || "";
   const backendBase = getBackendUrl();
   const targetUrl = `${backendBase}/api/${pathStr}${search}`;
@@ -21,7 +36,8 @@ async function handleProxy(
   // Forward incoming headers (except host)
   const forwardHeaders = new Headers();
   request.headers.forEach((value, key) => {
-    if (key.toLowerCase() !== "host" && key.toLowerCase() !== "content-length") {
+    const lower = key.toLowerCase();
+    if (lower !== "host" && lower !== "content-length") {
       forwardHeaders.set(key, value);
     }
   });
@@ -44,21 +60,28 @@ async function handleProxy(
     const responseBody = await response.arrayBuffer();
     const responseHeaders = new Headers();
     response.headers.forEach((value, key) => {
-      responseHeaders.set(key, value);
+      const lower = key.toLowerCase();
+      if (!HOP_BY_HOP_HEADERS.has(lower) && lower !== "set-cookie") {
+        responseHeaders.set(key, value);
+      }
     });
+    if (typeof response.headers.getSetCookie === "function") {
+      for (const cookie of response.headers.getSetCookie()) {
+        responseHeaders.append("set-cookie", cookie);
+      }
+    }
 
     return new NextResponse(responseBody, {
       status: response.status,
       statusText: response.statusText,
       headers: responseHeaders,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error(`[API Proxy Error] -> ${targetUrl}:`, error);
     return NextResponse.json(
       {
         success: false,
-        message: `Gagal menghubungi server backend (${targetUrl}): ${error.message}`,
-        error: error.message,
+        message: "Gagal menghubungi server backend. Silakan coba beberapa saat lagi.",
       },
       { status: 502 }
     );

@@ -11,16 +11,45 @@ import (
 
 type AuthHandler struct {
 	authService service.AuthService
+	isProd      bool
 }
 
-func NewAuthHandler(authService service.AuthService) *AuthHandler {
-	return &AuthHandler{authService: authService}
+func NewAuthHandler(authService service.AuthService, isProd bool) *AuthHandler {
+	return &AuthHandler{
+		authService: authService,
+		isProd:      isProd,
+	}
+}
+
+func (h *AuthHandler) setAuthCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     middleware.AuthCookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   h.isProd,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   86400,
+	})
+}
+
+func (h *AuthHandler) clearAuthCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     middleware.AuthCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   h.isProd,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	})
 }
 
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req service.LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, "Invalid request payload", err.Error())
+		utils.ErrorResponse(w, http.StatusBadRequest, "Invalid request payload", nil)
 		return
 	}
 
@@ -30,13 +59,15 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.setAuthCookie(w, res.Token)
 	utils.SuccessResponse(w, http.StatusOK, "Login berhasil", res)
 }
 
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req service.RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload tidak valid", err.Error())
+		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload tidak valid", nil)
 		return
 	}
 
@@ -46,13 +77,20 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.setAuthCookie(w, res.Token)
 	utils.SuccessResponse(w, http.StatusCreated, "Pendaftaran akun peserta magang berhasil", res)
 }
 
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	h.clearAuthCookie(w)
+	utils.SuccessResponse(w, http.StatusOK, "Logout berhasil", nil)
+}
+
 func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req service.ForgotPasswordRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload tidak valid", err.Error())
+		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload tidak valid", nil)
 		return
 	}
 

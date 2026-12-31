@@ -1,21 +1,19 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   X,
-  Calendar,
   Clock,
   MapPin,
-  Image as ImageIcon,
   Edit3,
   AlertCircle,
   CheckCircle2,
   Send,
   LogIn,
   LogOut,
-  User,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/date";
 
 interface AttendanceDetail {
   id: string;
@@ -67,8 +65,6 @@ export function AttendanceDetailModal({
   const [submitting, setSubmitting] = useState(false);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
-  const [zoomedPhoto, setZoomedPhoto] = useState<string | null>(null);
-
   // Auto-adjust status based on check-in time
   const handleCheckInTimeChange = (timeVal: string) => {
     setCheckInTime(timeVal);
@@ -85,16 +81,7 @@ export function AttendanceDetailModal({
     }
   };
 
-  useEffect(() => {
-    if (isOpen && attendanceId && attendanceId !== "00000000-0000-0000-0000-000000000000") {
-      fetchDetail(attendanceId);
-    } else {
-      setDetail(null);
-      setLoading(false);
-    }
-  }, [isOpen, attendanceId]);
-
-  const fetchDetail = async (id: string) => {
+  const fetchDetail = useCallback(async (id: string) => {
     try {
       setLoading(true);
       setError(null);
@@ -124,12 +111,24 @@ export function AttendanceDetailModal({
       } else {
         throw new Error(res.message || "Gagal memuat detail kehadiran");
       }
-    } catch (err: any) {
-      setError(err.message || "Gagal memuat detail presensi");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Gagal memuat detail presensi"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      if (isOpen && attendanceId && attendanceId !== "00000000-0000-0000-0000-000000000000") {
+        void fetchDetail(attendanceId);
+      } else {
+        setDetail(null);
+        setLoading(false);
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [isOpen, attendanceId, fetchDetail]);
 
   const handleCorrectionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -163,8 +162,8 @@ export function AttendanceDetailModal({
       } else {
         throw new Error(res.message || "Gagal melakukan koreksi");
       }
-    } catch (err: any) {
-      setError(err.message || "Gagal menyimpan koreksi absensi");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Gagal menyimpan koreksi absensi"));
     } finally {
       setSubmitting(false);
     }

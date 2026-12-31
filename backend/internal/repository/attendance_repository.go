@@ -140,16 +140,17 @@ func (r *attendanceRepository) GetDetailByID(ctx context.Context, id uuid.UUID) 
 func (r *attendanceRepository) CreateCheckIn(ctx context.Context, att *model.Attendance) error {
 	query := `
 		INSERT INTO attendance (
-			id, intern_id, attendance_date,
+			id, user_id, intern_id, attendance_date,
 			check_in, check_in_latitude, check_in_longitude, check_in_accuracy, check_in_distance, check_in_photo_url,
 			status, notes, created_at, updated_at
 		) VALUES (
-			$1, $2, $3,
-			$4, $5, $6, $7, $8, $9,
-			$10, $11, $12, $13
+			$1, $2, $3, $4,
+			$5, $6, $7, $8, $9, $10,
+			$11, $12, $13, $14
 		)
 		ON CONFLICT (intern_id, attendance_date)
 		DO UPDATE SET
+			user_id = COALESCE(EXCLUDED.user_id, attendance.user_id),
 			check_in = EXCLUDED.check_in,
 			check_in_latitude = EXCLUDED.check_in_latitude,
 			check_in_longitude = EXCLUDED.check_in_longitude,
@@ -170,7 +171,7 @@ func (r *attendanceRepository) CreateCheckIn(ctx context.Context, att *model.Att
 
 	_, err := r.db.ExecContext(
 		ctx, query,
-		att.ID, att.InternID, att.AttendanceDate,
+		att.ID, att.UserID, att.InternID, att.AttendanceDate,
 		att.CheckIn, att.CheckInLatitude, att.CheckInLongitude, att.CheckInAccuracy, att.CheckInDistance, att.CheckInPhotoURL,
 		att.Status, att.Notes, att.CreatedAt, att.UpdatedAt,
 	)
@@ -191,8 +192,9 @@ func (r *attendanceRepository) UpdateCheckOut(ctx context.Context, att *model.At
 			check_out_accuracy = $4,
 			check_out_distance = $5,
 			check_out_photo_url = $6,
-			updated_at = $7
-		WHERE id = $8
+			notes = $7,
+			updated_at = $8
+		WHERE id = $9
 	`
 
 	att.UpdatedAt = time.Now()
@@ -200,7 +202,7 @@ func (r *attendanceRepository) UpdateCheckOut(ctx context.Context, att *model.At
 		ctx, query,
 		att.CheckOut, att.CheckOutLatitude, att.CheckOutLongitude,
 		att.CheckOutAccuracy, att.CheckOutDistance, att.CheckOutPhotoURL,
-		att.UpdatedAt, att.ID,
+		att.Notes, att.UpdatedAt, att.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to update check-out: %w", err)
@@ -237,7 +239,7 @@ func (r *attendanceRepository) GetHistoryByIntern(ctx context.Context, internID 
 	}
 	defer rows.Close()
 
-	var list []model.Attendance
+	list := make([]model.Attendance, 0)
 	for rows.Next() {
 		var a model.Attendance
 		if err := rows.Scan(
@@ -249,6 +251,9 @@ func (r *attendanceRepository) GetHistoryByIntern(ctx context.Context, internID 
 			return nil, fmt.Errorf("failed to scan attendance history row: %w", err)
 		}
 		list = append(list, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating attendance history rows: %w", err)
 	}
 
 	return list, nil
@@ -295,7 +300,7 @@ func (r *attendanceRepository) GetFullHistoryByIntern(ctx context.Context, inter
 	}
 	defer rows.Close()
 
-	var list []model.Attendance
+	list := make([]model.Attendance, 0)
 	for rows.Next() {
 		var a model.Attendance
 		if err := rows.Scan(
@@ -307,6 +312,9 @@ func (r *attendanceRepository) GetFullHistoryByIntern(ctx context.Context, inter
 			return nil, fmt.Errorf("failed to scan full attendance row: %w", err)
 		}
 		list = append(list, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating full attendance rows: %w", err)
 	}
 
 	return list, nil
@@ -352,7 +360,7 @@ func (r *attendanceRepository) GetTodayAllAttendance(ctx context.Context, dateSt
 	}
 	defer rows.Close()
 
-	var list []model.AttendanceDetailResponse
+	list := make([]model.AttendanceDetailResponse, 0)
 	for rows.Next() {
 		var d model.AttendanceDetailResponse
 		if err := rows.Scan(
@@ -365,6 +373,9 @@ func (r *attendanceRepository) GetTodayAllAttendance(ctx context.Context, dateSt
 			return nil, fmt.Errorf("failed to scan attendance item: %w", err)
 		}
 		list = append(list, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating today attendance rows: %w", err)
 	}
 
 	return list, nil
@@ -473,7 +484,7 @@ func (r *attendanceRepository) GetCorrectionsByAttendanceID(ctx context.Context,
 	}
 	defer rows.Close()
 
-	var list []model.AttendanceCorrectionWithUser
+	list := make([]model.AttendanceCorrectionWithUser, 0)
 	for rows.Next() {
 		var c model.AttendanceCorrectionWithUser
 		if err := rows.Scan(
@@ -483,6 +494,9 @@ func (r *attendanceRepository) GetCorrectionsByAttendanceID(ctx context.Context,
 			return nil, fmt.Errorf("failed to scan correction row: %w", err)
 		}
 		list = append(list, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating correction rows: %w", err)
 	}
 
 	return list, nil

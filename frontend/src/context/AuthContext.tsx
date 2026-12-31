@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { api } from "@/lib/api";
 
@@ -31,17 +31,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  const refreshProfile = async () => {
+  const refreshProfile = useCallback(async () => {
     try {
-      const savedToken = api.getToken();
-      if (!savedToken) {
-        setUser(null);
-        setToken(null);
-        setLoading(false);
-        return;
-      }
-
-      setToken(savedToken);
       const res = await api.get<User>("/auth/me");
       if (res.success && res.data) {
         setUser(res.data);
@@ -57,13 +48,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    refreshProfile();
   }, []);
 
-  // Route protection & auto redirect
+  useEffect(() => {
+    let active = true;
+    api.removeToken();
+
+    api
+      .get<User>("/auth/me")
+      .then((res) => {
+        if (!active) return;
+        if (res.success && res.data) {
+          setUser(res.data);
+        } else {
+          setUser(null);
+          setToken(null);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setUser(null);
+        setToken(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Route protection & role-based auto redirect
   useEffect(() => {
     if (loading) return;
 
@@ -72,13 +88,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (!user && !isPublic) {
       router.push("/login");
-    } else if (user && isPublic) {
+      return;
+    }
+
+    if (user && isPublic) {
       if (user.role === "admin") {
         router.push("/admin");
       } else if (user.role === "mentor") {
         router.push("/mentor");
       } else {
         router.push("/dashboard");
+      }
+      return;
+    }
+
+    if (user) {
+      if (pathname.startsWith("/admin") && user.role !== "admin") {
+        router.push(user.role === "mentor" ? "/mentor" : "/dashboard");
+      } else if (pathname.startsWith("/mentor") && user.role === "intern") {
+        router.push("/dashboard");
+      } else if (
+        (pathname === "/dashboard" || pathname === "/history") &&
+        user.role === "mentor"
+      ) {
+        router.push("/mentor");
       }
     }
   }, [user, loading, pathname, router]);
@@ -110,6 +143,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    void api.post("/auth/logout").catch(() => {});
     api.removeToken();
     setUser(null);
     setToken(null);

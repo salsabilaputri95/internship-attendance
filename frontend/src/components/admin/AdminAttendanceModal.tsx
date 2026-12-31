@@ -3,18 +3,13 @@
 import React, { useState, useEffect } from "react";
 import {
   X,
-  Calendar,
   Clock,
-  MapPin,
-  FileText,
-  User,
   ShieldCheck,
-  Users,
   AlertCircle,
   Save,
-  CheckCircle2,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { getErrorMessage, getTodayWITA } from "@/lib/date";
 
 export interface UserOption {
   id: string;
@@ -89,7 +84,9 @@ export function AdminAttendanceModal({
   };
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+
+    const id = requestAnimationFrame(() => {
       setError(null);
       if (mode === "edit" && attendanceData) {
         setSelectedUserId(attendanceData.user_id);
@@ -129,7 +126,7 @@ export function AdminAttendanceModal({
         setReason("");
       } else {
         // Create mode defaults
-        const today = new Date().toISOString().split("T")[0];
+        const today = getTodayWITA();
         setSelectedUserId(
           attendanceData?.user_id || (usersList.length > 0 ? usersList[0].user_id : "")
         );
@@ -148,7 +145,9 @@ export function AdminAttendanceModal({
         setNotes(attendanceData?.notes || "");
         setReason("");
       }
-    }
+    });
+
+    return () => cancelAnimationFrame(id);
   }, [isOpen, mode, attendanceData, usersList]);
 
   if (!isOpen) return null;
@@ -207,14 +206,12 @@ export function AdminAttendanceModal({
 
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setError(err.message || "Terjadi kesalahan saat menyimpan data");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Terjadi kesalahan saat menyimpan data"));
     } finally {
       setLoading(false);
     }
   };
-
-  const selectedUserObj = usersList.find((u) => u.user_id === selectedUserId);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">

@@ -222,7 +222,7 @@ func (r *internRepository) ListAllInterns(ctx context.Context, status string) ([
 	}
 	defer rows.Close()
 
-	var list []model.InternWithUser
+	list := make([]model.InternWithUser, 0)
 	for rows.Next() {
 		var iu model.InternWithUser
 		var totalDays, hadir, terlambat, izin, sakit, alpha int
@@ -253,6 +253,9 @@ func (r *internRepository) ListAllInterns(ctx context.Context, status string) ([
 		}
 
 		list = append(list, iu)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating intern rows: %w", err)
 	}
 
 	return list, nil

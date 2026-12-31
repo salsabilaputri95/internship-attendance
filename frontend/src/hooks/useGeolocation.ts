@@ -19,20 +19,21 @@ export function useGeolocation() {
     loading: true,
   });
 
-  const getLocation = useCallback(() => {
+  const fetchCurrentPosition = useCallback((isMounted?: () => boolean) => {
     if (!navigator.geolocation) {
-      setState((prev) => ({
-        ...prev,
-        error: "Browser Anda tidak mendukung fitur Geolocation GPS",
-        loading: false,
-      }));
+      if (!isMounted || isMounted()) {
+        setState((prev) => ({
+          ...prev,
+          error: "Browser Anda tidak mendukung fitur Geolocation GPS",
+          loading: false,
+        }));
+      }
       return;
     }
 
-    setState((prev) => ({ ...prev, loading: true, error: null }));
-
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (isMounted && !isMounted()) return;
         setState({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
@@ -42,6 +43,7 @@ export function useGeolocation() {
         });
       },
       (error) => {
+        if (isMounted && !isMounted()) return;
         let errorMsg = "Gagal mengambil lokasi GPS";
         switch (error.code) {
           case error.PERMISSION_DENIED:
@@ -68,9 +70,21 @@ export function useGeolocation() {
     );
   }, []);
 
+  const getLocation = useCallback(() => {
+    setState((prev) => ({ ...prev, loading: true, error: null }));
+    fetchCurrentPosition();
+  }, [fetchCurrentPosition]);
+
   useEffect(() => {
-    getLocation();
-  }, [getLocation]);
+    let mounted = true;
+    const id = requestAnimationFrame(() => {
+      fetchCurrentPosition(() => mounted);
+    });
+    return () => {
+      mounted = false;
+      cancelAnimationFrame(id);
+    };
+  }, [fetchCurrentPosition]);
 
   // Client-side Haversine helper for real-time live preview
   const getDistanceTo = useCallback(

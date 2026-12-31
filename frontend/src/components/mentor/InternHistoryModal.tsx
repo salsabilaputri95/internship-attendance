@@ -1,23 +1,20 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import {
   X,
   Calendar,
-  Clock,
   MapPin,
   Image as ImageIcon,
   LogIn,
   LogOut,
-  User,
   Search,
-  CheckCircle2,
   AlertCircle,
-  XCircle,
   FileText,
-  Filter,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/date";
 
 interface AttendanceRecord {
   id: string;
@@ -88,18 +85,7 @@ export function InternHistoryModal({
   // Photo Lightbox
   const [selectedPhoto, setSelectedPhoto] = useState<{ url: string; title: string } | null>(null);
 
-  useEffect(() => {
-    if (isOpen && internId) {
-      setStatusFilter(initialFilter);
-      fetchInternHistory(internId);
-    } else {
-      setIntern(null);
-      setHistory([]);
-      setLoading(false);
-    }
-  }, [isOpen, internId, initialFilter]);
-
-  const fetchInternHistory = async (id: string) => {
+  const fetchInternHistory = useCallback(async (id: string) => {
     try {
       setLoading(true);
       setError(null);
@@ -114,12 +100,26 @@ export function InternHistoryModal({
       } else {
         throw new Error(res.message || "Gagal memuat riwayat presensi");
       }
-    } catch (err: any) {
-      setError(err.message || "Gagal memuat riwayat presensi peserta");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Gagal memuat riwayat presensi peserta"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      if (isOpen && internId) {
+        setStatusFilter(initialFilter);
+        void fetchInternHistory(internId);
+      } else {
+        setIntern(null);
+        setHistory([]);
+        setLoading(false);
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [isOpen, internId, initialFilter, fetchInternHistory]);
 
   if (!isOpen) return null;
 
@@ -497,11 +497,15 @@ export function InternHistoryModal({
               </button>
             </div>
             <div className="p-3 bg-black flex items-center justify-center">
-              <img
-                src={selectedPhoto.url}
-                alt="Foto Selfie Presensi"
-                className="w-full h-80 object-cover rounded-xl"
-              />
+              <div className="relative w-full h-80 rounded-xl overflow-hidden">
+                <Image
+                  src={selectedPhoto.url}
+                  alt="Foto Selfie Presensi"
+                  fill
+                  unoptimized
+                  className="object-cover"
+                />
+              </div>
             </div>
           </div>
         </div>

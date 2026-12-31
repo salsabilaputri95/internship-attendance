@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -22,6 +25,16 @@ import (
 	"bps-attendance-backend/internal/utils"
 )
 
+func securityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()")
+		next.ServeHTTP(w, r)
+	})
+}
+
 func main() {
 	cfg := config.LoadConfig()
 
@@ -32,8 +45,8 @@ func main() {
 	}
 	defer db.Close()
 
-	// Ensure Super Admin and Schema Updates
-	if err := db.EnsureSuperAdminAndSchema(context.Background()); err != nil {
+	// Ensure Super Admin (only from env) and Schema Updates
+	if err := db.EnsureSuperAdminAndSchema(context.Background(), cfg); err != nil {
 		log.Printf("[Server] Warning initializing superadmin: %v", err)
 	}
 
@@ -53,13 +66,13 @@ func main() {
 
 	// 4. Services
 	authService := service.NewAuthService(userRepo, internRepo, cfg)
-	attService := service.NewAttendanceService(attRepo, locRepo, internRepo, storageService)
+	attService := service.NewAttendanceService(attRepo, locRepo, internRepo, storageService, cfg)
 	mentorService := service.NewMentorService(attRepo, locRepo, internRepo, userRepo)
 	locService := service.NewLocationService(locRepo)
 	adminService := service.NewAdminService(adminRepo, userRepo, locRepo)
 
 	// 5. Handlers
-	authHandler := handler.NewAuthHandler(authService)
+	authHandler := handler.NewAuthHandler(authService, strings.EqualFold(cfg.AppEnv, "production"))
 	attHandler := handler.NewAttendanceHandler(attService)
 	mentorHandler := handler.NewMentorHandler(mentorService)
 	locHandler := handler.NewLocationHandler(locService)
@@ -67,8 +80,8 @@ func main() {
 	adminHandler := handler.NewAdminHandler(adminService)
 
 	// Rate Limiters
-	loginLimiter := middleware.NewRateLimiter(10, time.Minute)   // 10 login attempts per minute per IP
-	uploadLimiter := middleware.NewRateLimiter(30, time.Minute)  // 30 uploads per minute per IP
+	loginLimiter := middleware.NewRateLimiter(10, time.Minute, cfg.TrustProxy)   // 10 login attempts per minute per IP
+	uploadLimiter := middleware.NewRateLimiter(30, time.Minute, cfg.TrustProxy)  // 30 uploads per minute per IP
 
 	// 6. Router Setup
 	r := chi.NewRouter()
@@ -76,8 +89,9 @@ func main() {
 	// Global Middlewares
 	r.Use(chiMiddleware.Logger)
 	r.Use(chiMiddleware.Recoverer)
+	r.Use(securityHeadersMiddleware)
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   []string{"https://*", "http://*"},
+		AllowedOrigins:   cfg.AllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
 		ExposedHeaders:   []string{"Link"},
@@ -99,15 +113,33 @@ func main() {
 		})
 	})
 
-	// Serve Static Uploads (Photos)
-	fs := http.FileServer(http.Dir(cfg.LocalStoragePath))
-	r.Handle("/uploads/*", http.StripPrefix("/uploads/", fs))
+	// Serve single uploaded image safely (authenticated, prevents directory listing and path traversal)
+	r.With(middleware.AuthMiddleware(cfg.JWTSecret)).Get("/uploads/{filename}", func(w http.ResponseWriter, r *http.Request) {
+		rawName := chi.URLParam(r, "filename")
+		cleanName := filepath.Base(rawName)
+		if cleanName == "" || cleanName == "." || cleanName == ".." || cleanName != rawName || strings.ContainsAny(cleanName, `/\`) {
+			utils.ErrorResponse(w, http.StatusBadRequest, "Nama file tidak valid", nil)
+			return
+		}
+
+		fullPath := filepath.Join(cfg.LocalStoragePath, cleanName)
+		info, err := os.Stat(fullPath)
+		if err != nil || info.IsDir() {
+			utils.ErrorResponse(w, http.StatusNotFound, "File tidak ditemukan", nil)
+			return
+		}
+
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "private, max-age=3600")
+		http.ServeFile(w, r, fullPath)
+	})
 
 	// API Routes Group
 	r.Route("/api", func(api chi.Router) {
 		// --- PUBLIC AUTH ROUTES (rate-limited) ---
 		api.With(loginLimiter.Limit).Post("/auth/login", authHandler.Login)
 		api.With(loginLimiter.Limit).Post("/auth/register", authHandler.Register)
+		api.Post("/auth/logout", authHandler.Logout)
 		api.With(loginLimiter.Limit).Post("/auth/forgot-password", authHandler.ForgotPassword)
 		api.Get("/locations", locHandler.GetActiveLocation)
 
@@ -166,8 +198,16 @@ func main() {
 	})
 
 	serverAddr := fmt.Sprintf(":%s", cfg.AppPort)
+	srv := &http.Server{
+		Addr:              serverAddr,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	log.Printf("[Server] Starting BPS Jeneponto Backend REST API on port %s...", cfg.AppPort)
-	if err := http.ListenAndServe(serverAddr, r); err != nil {
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("[Server] Fatal error starting server: %v", err)
 	}
 }

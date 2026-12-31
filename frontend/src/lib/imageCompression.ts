@@ -11,6 +11,14 @@ export async function compressImage(
 ): Promise<File> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    let objectUrl: string | null = null;
+
+    const cleanup = () => {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+    };
 
     const handleLoad = () => {
       let width = img.width;
@@ -35,14 +43,16 @@ export async function compressImage(
 
       const ctx = canvas.getContext("2d");
       if (!ctx) {
+        cleanup();
         reject(new Error("Gagal menginisialisasi Canvas Context 2D"));
         return;
       }
 
       // Draw image to canvas
       ctx.drawImage(img, 0, 0, width, height);
+      cleanup();
 
-      // Export as WebP or JPEG
+      // Export as JPEG
       canvas.toBlob(
         (blob) => {
           if (!blob) {
@@ -63,12 +73,17 @@ export async function compressImage(
       );
     };
 
-    img.onerror = () => reject(new Error("Gagal memuat gambar untuk kompresi"));
+    img.onload = handleLoad;
+    img.onerror = () => {
+      cleanup();
+      reject(new Error("Gagal memuat gambar untuk kompresi"));
+    };
 
     if (typeof imageSource === "string") {
       img.src = imageSource;
     } else {
-      img.src = URL.createObjectURL(imageSource);
+      objectUrl = URL.createObjectURL(imageSource);
+      img.src = objectUrl;
     }
   });
 }

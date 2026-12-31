@@ -3,9 +3,9 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/date";
 import { useGeolocation } from "@/hooks/useGeolocation";
 import {
-  MapPin,
   Save,
   Navigation,
   ArrowLeft,
@@ -45,7 +45,7 @@ export default function LocationSettingsPage() {
         setLongitude(res.data.longitude);
         setRadius(res.data.radius);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Gagal mengambil data lokasi:", err);
       setMessage({ type: "error", text: "Gagal memuat konfigurasi lokasi kantor" });
     } finally {
@@ -54,7 +54,10 @@ export default function LocationSettingsPage() {
   };
 
   useEffect(() => {
-    fetchLocation();
+    const id = requestAnimationFrame(() => {
+      void fetchLocation();
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   const handleUseMyGPS = () => {
@@ -95,8 +98,8 @@ export default function LocationSettingsPage() {
       } else {
         throw new Error(res.message || "Gagal menyimpan lokasi");
       }
-    } catch (err: any) {
-      setMessage({ type: "error", text: err.message || "Gagal memperbarui lokasi" });
+    } catch (err: unknown) {
+      setMessage({ type: "error", text: getErrorMessage(err, "Gagal memperbarui lokasi") });
     } finally {
       setSaving(false);
     }

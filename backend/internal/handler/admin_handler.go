@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -25,7 +26,8 @@ func NewAdminHandler(adminService service.AdminService) *AdminHandler {
 func (h *AdminHandler) GetDashboardStats(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.adminService.GetDashboardStats(r.Context())
 	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, "Gagal memuat statistik Super Admin", err.Error())
+		log.Printf("[AdminHandler] GetDashboardStats error: %v", err)
+		utils.ErrorResponse(w, http.StatusInternalServerError, "Gagal memuat statistik Super Admin", nil)
 		return
 	}
 
@@ -53,7 +55,8 @@ func (h *AdminHandler) GetAllAttendance(w http.ResponseWriter, r *http.Request) 
 
 	res, err := h.adminService.GetAllAttendance(r.Context(), search, dateStr, startDate, endDate, status, category, page, limit)
 	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, "Gagal memuat data presensi", err.Error())
+		log.Printf("[AdminHandler] GetAllAttendance error: %v", err)
+		utils.ErrorResponse(w, http.StatusInternalServerError, "Gagal memuat data presensi", nil)
 		return
 	}
 
@@ -78,9 +81,10 @@ func (h *AdminHandler) GetAttendanceDetail(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *AdminHandler) CreateAttendance(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req model.AdminCreateAttendanceRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload tidak valid", err.Error())
+		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload tidak valid", nil)
 		return
 	}
 
@@ -103,9 +107,10 @@ func (h *AdminHandler) UpdateAttendance(w http.ResponseWriter, r *http.Request) 
 
 	adminID, _ := middleware.GetAuthUserID(r.Context())
 
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req model.AdminUpdateAttendanceRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload tidak valid", err.Error())
+		utils.ErrorResponse(w, http.StatusBadRequest, "Format payload tidak valid", nil)
 		return
 	}
 
@@ -137,7 +142,8 @@ func (h *AdminHandler) DeleteAttendance(w http.ResponseWriter, r *http.Request) 
 func (h *AdminHandler) GetUsersList(w http.ResponseWriter, r *http.Request) {
 	list, err := h.adminService.GetUsersList(r.Context())
 	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, "Gagal memuat daftar pengguna", err.Error())
+		log.Printf("[AdminHandler] GetUsersList error: %v", err)
+		utils.ErrorResponse(w, http.StatusInternalServerError, "Gagal memuat daftar pengguna", nil)
 		return
 	}
 

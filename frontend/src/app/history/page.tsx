@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import {
   Calendar,
-  Clock,
   MapPin,
   Image as ImageIcon,
   ArrowLeft,
@@ -43,7 +43,7 @@ export default function HistoryPage() {
       if (res.success && res.data) {
         setHistory(res.data.history || []);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Gagal mengambil riwayat absensi:", err);
     } finally {
       setLoading(false);
@@ -51,7 +51,10 @@ export default function HistoryPage() {
   };
 
   useEffect(() => {
-    fetchHistory();
+    const id = requestAnimationFrame(() => {
+      void fetchHistory();
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   const filteredHistory = history.filter((item) => {
@@ -265,11 +268,15 @@ export default function HistoryPage() {
               </button>
             </div>
             <div className="p-3 bg-black">
-              <img
-                src={selectedPhoto.url}
-                alt="Selfie Evidence"
-                className="w-full h-72 object-cover rounded-xl"
-              />
+              <div className="relative w-full h-72 rounded-xl overflow-hidden">
+                <Image
+                  src={selectedPhoto.url}
+                  alt="Selfie Evidence"
+                  fill
+                  unoptimized
+                  className="object-cover"
+                />
+              </div>
             </div>
           </div>
         </div>

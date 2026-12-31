@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { getErrorMessage, getTodayWITA } from "@/lib/date";
 import {
   ArrowLeft,
   Download,
@@ -22,7 +23,7 @@ interface InternOption {
 }
 
 export default function ExportPage() {
-  const today = new Date().toISOString().split("T")[0];
+  const today = getTodayWITA();
   const firstOfMonth = `${today.slice(0, 7)}-01`;
 
   const [startDate, setStartDate] = useState(firstOfMonth);
@@ -60,14 +61,13 @@ export default function ExportPage() {
     setMessage(null);
 
     try {
-      const token = api.getToken();
       const params = new URLSearchParams({ start_date: startDate, end_date: endDate });
       if (selectedIntern) params.append("intern_id", selectedIntern);
 
       const url = `/api/export/csv?${params.toString()}`;
 
       const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: "include",
       });
 
       if (!response.ok) {
@@ -85,8 +85,8 @@ export default function ExportPage() {
       URL.revokeObjectURL(downloadUrl);
 
       setMessage({ type: "success", text: "Laporan berhasil diunduh! File CSV sudah tersimpan di komputer Anda." });
-    } catch (err: any) {
-      setMessage({ type: "error", text: err.message || "Gagal mengunduh file laporan" });
+    } catch (err: unknown) {
+      setMessage({ type: "error", text: getErrorMessage(err, "Gagal mengunduh file laporan") });
     } finally {
       setLoading(false);
     }

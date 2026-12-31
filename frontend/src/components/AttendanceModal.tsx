@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { X, CheckCircle2, AlertCircle, Send, MapPin, Clock, AlertTriangle } from "lucide-react";
 import { api } from "@/lib/api";
+import { getErrorMessage, getWITAHourMinute } from "@/lib/date";
 
 interface AttendanceModalProps {
   isOpen: boolean;
@@ -33,8 +34,10 @@ export function AttendanceModal({
   const [currentTime, setCurrentTime] = useState<string>("");
   const [isPast730, setIsPast730] = useState<boolean>(false);
 
-  // Live Digital Clock & 07:30 WITA Check
+  // Reset modal state & run live WITA clock only when open
   useEffect(() => {
+    if (!isOpen) return;
+
     const updateTime = () => {
       const now = new Date();
       setCurrentTime(
@@ -42,19 +45,33 @@ export function AttendanceModal({
           hour: "2-digit",
           minute: "2-digit",
           second: "2-digit",
+          timeZone: "Asia/Makassar",
         })
       );
 
-      const hour = now.getHours();
-      const minute = now.getMinutes();
+      const { hour, minute } = getWITAHourMinute(now);
       // Lewat dari jam 07:30 WITA
       setIsPast730(hour > 7 || (hour === 7 && minute > 30));
     };
 
-    updateTime();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+
+    Promise.resolve().then(() => {
+      setStep("notes");
+      setNotes("");
+      setErrorMessage(null);
+      updateTime();
+    });
+
     const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, [isOpen]);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, type, onClose]);
 
   if (!isOpen) return null;
 
@@ -90,14 +107,19 @@ export function AttendanceModal({
       } else {
         throw new Error(res.message || "Gagal melakukan presensi");
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || "Terjadi kesalahan saat memproses presensi");
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, "Terjadi kesalahan saat memproses presensi"));
       setStep("notes");
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="attendance-modal-title"
+    >
       <div className="relative w-full max-w-sm bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xl text-slate-900">
         {/* Header */}
         <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
@@ -111,10 +133,11 @@ export function AttendanceModal({
             >
               {isCheckIn ? "Check-In" : "Check-Out"}
             </span>
-            <h2 className="text-sm font-bold text-slate-900 mt-1">{title}</h2>
+            <h2 id="attendance-modal-title" className="text-sm font-bold text-slate-900 mt-1">{title}</h2>
           </div>
           <button
             onClick={onClose}
+            aria-label="Tutup"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
           >
             <X size={16} />

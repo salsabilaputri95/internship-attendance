@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { api } from "@/lib/api";
+import { getTodayWITA } from "@/lib/date";
 import { AttendanceDetailModal } from "@/components/mentor/AttendanceDetailModal";
 import {
   Users,
@@ -53,9 +54,7 @@ interface DashboardResponse {
 }
 
 export default function MentorDashboardPage() {
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0];
-  });
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayWITA());
   const [dashboardData, setDashboardData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -72,7 +71,7 @@ export default function MentorDashboardPage() {
       if (res.success && res.data) {
         setDashboardData(res.data);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Gagal mengambil data dashboard mentor:", err);
     } finally {
       setLoading(false);
@@ -80,7 +79,10 @@ export default function MentorDashboardPage() {
   }, [selectedDate]);
 
   useEffect(() => {
-    fetchDashboard();
+    const id = requestAnimationFrame(() => {
+      void fetchDashboard();
+    });
+    return () => cancelAnimationFrame(id);
   }, [fetchDashboard]);
 
   const handleOpenDetail = (item: AttendanceItem) => {

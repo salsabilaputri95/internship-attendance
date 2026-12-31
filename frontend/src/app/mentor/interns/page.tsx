@@ -14,10 +14,6 @@ import {
   Filter,
   ArrowLeft,
   UserCheck,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  XCircle,
   TrendingUp,
   Award,
   History,
@@ -67,7 +63,7 @@ export default function InternsDirectoryPage() {
       if (res.success && res.data) {
         setInterns(res.data);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Gagal memuat daftar peserta magang:", err);
     } finally {
       setLoading(false);
@@ -75,7 +71,10 @@ export default function InternsDirectoryPage() {
   };
 
   useEffect(() => {
-    fetchInterns();
+    const id = requestAnimationFrame(() => {
+      void fetchInterns();
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   const handleOpenHistory = (internId: string, filter: string = "ALL") => {

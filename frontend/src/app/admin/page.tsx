@@ -1,15 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Link from "next/link";
-import { useAuth } from "@/context/AuthContext";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   ShieldCheck,
   Users,
   Calendar,
   Clock,
   Search,
-  Filter,
   Plus,
   RefreshCw,
   Eye,
@@ -17,11 +14,10 @@ import {
   Trash2,
   CheckCircle2,
   AlertCircle,
-  TrendingUp,
   Award,
   Layers,
-  FileSpreadsheet,
-  Building,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { AdminAttendanceModal, UserOption, AttendanceItemToEdit } from "@/components/admin/AdminAttendanceModal";
@@ -71,17 +67,17 @@ interface AttendanceRow {
 }
 
 export default function SuperAdminDashboardPage() {
-  const { user } = useAuth();
-
   // Stats & Data state
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [attendanceList, setAttendanceList] = useState<AttendanceRow[]>([]);
   const [usersList, setUsersList] = useState<UserOption[]>([]);
   const [totalRows, setTotalRows] = useState<number>(0);
+  const [totalPages, setTotalPages] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Filter state
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL"); // ALL, intern, mentor
@@ -124,12 +120,20 @@ export default function SuperAdminDashboardPage() {
     }
   };
 
+  // Debounce search query
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   // Fetch Attendance Records
-  const fetchAttendance = async () => {
+  const fetchAttendance = useCallback(async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams();
-      if (searchQuery) params.append("search", searchQuery);
+      if (debouncedSearch) params.append("search", debouncedSearch);
       if (selectedDate) params.append("date", selectedDate);
       if (selectedStatus !== "ALL") params.append("status", selectedStatus);
       if (selectedCategory !== "ALL") params.append("category", selectedCategory);
@@ -146,21 +150,28 @@ export default function SuperAdminDashboardPage() {
       if (res.success && res.data) {
         setAttendanceList(res.data.items || []);
         setTotalRows(res.data.total_rows || 0);
+        setTotalPages(res.data.total_pages || 1);
       }
     } catch (err) {
       console.error("Gagal memuat data presensi:", err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [debouncedSearch, selectedDate, selectedStatus, selectedCategory, page, limit]);
 
   useEffect(() => {
-    fetchStatsAndUsers();
+    const id = requestAnimationFrame(() => {
+      void fetchStatsAndUsers();
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   useEffect(() => {
-    fetchAttendance();
-  }, [searchQuery, selectedDate, selectedStatus, selectedCategory, page]);
+    const id = requestAnimationFrame(() => {
+      void fetchAttendance();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [fetchAttendance]);
 
   // Handler open create modal
   const handleOpenCreate = () => {
@@ -529,7 +540,7 @@ export default function SuperAdminDashboardPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {attendanceList.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
+                  <tr key={`${item.user_id}-${item.attendance_date}-${item.id}`} className="hover:bg-slate-50/80 transition-colors">
                     {/* User Info */}
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2.5">
@@ -629,6 +640,34 @@ export default function SuperAdminDashboardPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination Controls */}
+        {!loading && totalRows > limit && (
+          <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-xs">
+            <span className="text-slate-500">
+              Halaman <strong className="text-slate-800">{page}</strong> dari{" "}
+              <strong className="text-slate-800">{totalPages}</strong> ({totalRows} total rekor)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition-colors"
+              >
+                <ChevronLeft size={14} />
+                <span>Sebelumnya</span>
+              </button>
+              <button
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition-colors"
+              >
+                <span>Berikutnya</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         )}
       </div>

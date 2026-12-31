@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertTriangle, Trash2, X } from "lucide-react";
+import { AlertTriangle, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/date";
 
 interface AdminDeleteConfirmModalProps {
   isOpen: boolean;
@@ -39,8 +40,8 @@ export function AdminDeleteConfirmModal({
       } else {
         throw new Error(res.message || "Gagal menghapus data absensi");
       }
-    } catch (err: any) {
-      setError(err.message || "Terjadi kesalahan saat menghapus data");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Terjadi kesalahan saat menghapus data"));
     } finally {
       setLoading(false);
     }

@@ -12,7 +12,6 @@ import {
   Clock,
   Calendar,
   CheckCircle2,
-  AlertCircle,
   LogIn,
   LogOut,
   ChevronRight,
@@ -88,7 +87,7 @@ export default function InternDashboard() {
       if (res.success && res.data) {
         setTodayData(res.data);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Gagal mengambil data kehadiran hari ini:", err);
     } finally {
       setLoadingData(false);
@@ -96,12 +95,15 @@ export default function InternDashboard() {
   }, []);
 
   useEffect(() => {
-    fetchTodayData();
+    const id = requestAnimationFrame(() => {
+      void fetchTodayData();
+    });
+    return () => cancelAnimationFrame(id);
   }, [fetchTodayData]);
 
   const officeLat = todayData?.office_location?.latitude || -5.6783321;
   const officeLon = todayData?.office_location?.longitude || 119.7498101;
-  const officeRadius = todayData?.office_location?.radius || 150;
+  const officeRadius = todayData?.office_location?.radius || 100;
   const officeName = todayData?.office_location?.name || "Kantor BPS Kabupaten Jeneponto";
 
   const liveDistance = geo.getDistanceTo(officeLat, officeLon);
