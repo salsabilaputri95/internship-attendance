@@ -1,0 +1,2113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Presensi Magang BPS Jeneponto — Portfolio Rekayasa Perangkat Lunak</title>
+<meta name="description" content="Studi kasus perancangan dan implementasi Sistem Manajemen & Monitoring Presensi Magang BPS Kabupaten Jeneponto menggunakan Go (Chi v5), Next.js 16, PostgreSQL 16, dan Docker.">
+<link rel="icon" href="assets/logo.webp" type="image/webp">
+<style>
+@font-face {
+  font-family: 'Inter';
+  src: url('assets/fonts/inter-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('assets/fonts/inter-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('assets/fonts/inter-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('assets/fonts/inter-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('assets/fonts/inter-800.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('assets/fonts/inter-900.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('assets/fonts/jetbrains-mono-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('assets/fonts/jetbrains-mono-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Identitas Visual Asli Aplikasi (frontend/src/app/globals.css) */
+  --primary: #4F46E5;       /* Indigo 600 */
+  --primary-dark: #0F172A;  /* Slate 900 */
+  --primary-light: #6366F1; /* Indigo 500 */
+  --accent-soft: #EEF2FF;   /* Indigo 50 */
+  --ink: #0F172A;           /* Slate 900 */
+  --ink-soft: #475569;      /* Slate 600 */
+  --gray: #64748B;          /* Slate 500 */
+
+  /* Permukaan Editorial Wajib */
+  --bg-warm: #fbfbf7;
+  --surface: #FFFFFF;
+  --border: #e7e7e1;
+
+  /* Semantic Status Aplikasi */
+  --emerald: #059669;
+  --emerald-soft: #ECFDF5;
+  --amber: #D97706;
+  --amber-soft: #FFFBEB;
+  --rose: #E11D48;
+  --rose-soft: #FFF1F2;
+  --purple: #7E22CE;
+  --purple-soft: #FAF5FF;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-warm);
+  color: var(--ink);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 17.5px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+code, pre, .mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+.card, .screen-card, .arch-diagram-box, .table-wrap, .hero-stage, .stage-mini {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sec-body, .sec-header > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 3px solid var(--primary-light);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.container {
+  width: 100%;
+  max-width: 1160px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+.prose {
+  max-width: 70ch;
+}
+
+.prose p + p {
+  margin-top: 1.15em;
+}
+
+/* Sticky Navigation */
+.site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(251, 251, 247, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 68px;
+}
+
+.nav-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 800;
+  font-size: 15.5px;
+  color: var(--primary-dark);
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+}
+
+.nav-logo {
+  width: 36px;
+  height: 36px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nav-links a {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  padding: 6px 11px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-links a:hover {
+  background: var(--accent-soft);
+  color: var(--primary);
+}
+
+/* Hero Section */
+.hero {
+  background: var(--bg-warm);
+  border-bottom: 1px solid var(--border);
+  padding: 64px 0 72px;
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 44px;
+  align-items: center;
+}
+
+.hero-grid > * {
+  min-width: 0;
+}
+
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--primary);
+  background: var(--accent-soft);
+  border: 1px solid #C7D2FE;
+  padding: 6px 14px;
+  border-radius: 999px;
+  margin-bottom: 18px;
+}
+
+.hero-title {
+  margin: 0;
+  font-size: clamp(32px, 4.2vw, 48px);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  color: var(--primary-dark);
+}
+
+.hero-title .accent {
+  color: var(--primary);
+}
+
+.hero-lead {
+  margin: 18px 0 28px;
+  font-size: 19px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  max-width: 54ch;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 26px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 13px 22px;
+  border-radius: 12px;
+  transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn:active {
+  transform: scale(0.99);
+}
+
+.btn-primary {
+  background: var(--primary-dark);
+  color: #FFFFFF;
+}
+
+.btn-primary:hover {
+  background: #1E293B;
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+}
+
+.btn-secondary:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.hero-stage {
+  background: var(--primary-dark);
+  border-radius: 22px;
+  padding: 20px;
+  color: #FFFFFF;
+  box-shadow: 0 22px 44px -14px rgba(15, 23, 42, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #A5B4FC;
+}
+
+.stage-badge {
+  color: #6EE7B7;
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.stage-frame {
+  background: #FFFFFF;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  min-width: 0;
+}
+
+.stage-win-bar {
+  height: 30px;
+  background: #F1F5F9;
+  border-bottom: 1px solid #E2E8F0;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.win-url {
+  margin-left: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.stage-img-wrap {
+  background: #F8FAFC;
+  padding: 6px;
+}
+
+.stage-img-wrap img {
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.stage-subgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.stage-mini {
+  background: #1E293B;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #E2E8F0;
+}
+
+.stage-mini-img {
+  background: #F8FAFC;
+  border-radius: 8px;
+  padding: 3px;
+  aspect-ratio: 16 / 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.stage-mini-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Alternating Editorial Sections */
+.band {
+  padding: 72px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.band-warm { background: var(--bg-warm); }
+.band-white { background: var(--surface); }
+
+.sec-header {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 32px;
+  align-items: baseline;
+  margin-bottom: 34px;
+}
+
+.sec-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--primary);
+  letter-spacing: 0.06em;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sec-num::after {
+  content: "";
+  width: 36px;
+  height: 2px;
+  background: var(--primary);
+  display: inline-block;
+}
+
+.sec-title {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+  color: var(--primary-dark);
+}
+
+.sec-sub {
+  margin: 8px 0 0;
+  font-size: 17px;
+  color: var(--ink-soft);
+  max-width: 65ch;
+}
+
+.sec-body {
+  padding-left: 212px;
+}
+
+/* Cards & Grids */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 26px;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.03);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.role-callout {
+  margin-top: 22px;
+  padding: 20px 22px;
+  background: var(--accent-soft);
+  border: 1px solid #C7D2FE;
+  border-left: 4px solid var(--primary);
+  border-radius: 14px;
+}
+
+.role-callout-title {
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--primary);
+  margin-bottom: 6px;
+}
+
+.glance-card {
+  padding: 24px;
+}
+
+.glance-title {
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--gray);
+  margin: 0 0 16px;
+}
+
+.glance-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+
+.glance-row {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.glance-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.glance-row dt {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gray);
+}
+
+.glance-row dd {
+  margin: 3px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* Section 02: Problem & Impact */
+.impact-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.card-primary {
+  background: var(--primary);
+  color: #FFFFFF;
+  border-color: var(--primary);
+  box-shadow: 0 12px 28px -8px rgba(79, 70, 229, 0.35);
+}
+
+.big-metric {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 46px;
+  font-weight: 900;
+  line-height: 1;
+  margin: 8px 0 12px;
+  letter-spacing: -0.03em;
+}
+
+.card-kicker {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--primary);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.card-primary .card-kicker {
+  color: #E0E7FF;
+}
+
+.card h3 {
+  margin: 0 0 10px;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.card p {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.card-primary p {
+  color: #E0E7FF;
+}
+
+.source-caption {
+  margin-top: 14px !important;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.3);
+  font-size: 12.5px !important;
+  color: #C7D2FE !important;
+}
+
+/* Section 03: 3-Column Feature Grid */
+.feat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.icon-box {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+/* Section 04: Authentic UI Gallery */
+.flow-group {
+  margin-bottom: 36px;
+}
+
+.flow-group:last-of-type {
+  margin-bottom: 0;
+}
+
+.flow-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--primary-dark);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 6px 14px;
+  border-radius: 999px;
+  margin-bottom: 16px;
+}
+
+.gallery-2 {
+  display: grid;
+  grid-template-columns: 0.72fr 1.28fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.gallery-equal {
+  display: grid;
+  grid-template-columns: 1.22fr 0.78fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.screen-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+
+.screen-frame {
+  background: #F8FAFC;
+  border-bottom: 1px solid var(--border);
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+
+.screen-frame img {
+  width: 100%;
+  max-height: 440px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.screen-meta {
+  padding: 18px 22px;
+}
+
+.screen-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.screen-meta h3 {
+  margin: 4px 0 6px;
+  font-size: 17.5px;
+  font-weight: 800;
+}
+
+.screen-meta p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.honesty-note {
+  margin-top: 26px;
+  background: var(--amber-soft);
+  border: 1px solid #FDE68A;
+  border-left: 4px solid var(--amber);
+  border-radius: 14px;
+  padding: 18px 22px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #78350F;
+}
+
+/* Section 05: Tech Stack Table */
+.table-wrap {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow-x: auto;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.03);
+}
+
+table.stack-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 15.5px;
+}
+
+table.stack-table th {
+  background: #F8FAFC;
+  color: var(--gray);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 15px 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+table.stack-table td {
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+table.stack-table tr:last-child td {
+  border-bottom: none;
+}
+
+.layer-badge {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--accent-soft);
+  padding: 4px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+/* Section 06: Architecture & Flow */
+.arch-diagram-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 28px;
+  margin-bottom: 24px;
+}
+
+.arch-3col {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  gap: 14px;
+  align-items: center;
+}
+
+.arch-col-card {
+  background: #F8FAFC;
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.arch-col-card.highlight {
+  background: var(--primary-dark);
+  color: #FFFFFF;
+  border-color: var(--primary-dark);
+}
+
+.arch-col-card h4 {
+  margin: 0 0 8px;
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.arch-col-card ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.arch-col-card.highlight ul {
+  color: #CBD5E1;
+}
+
+.arch-conn {
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.arch-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 24px;
+}
+
+.step-ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.step-ol li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.step-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #FFFFFF;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.endpoint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.ep-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.ep-method {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  font-size: 11.5px;
+  color: var(--primary);
+}
+
+.ep-path {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.ep-desc {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  text-align: right;
+}
+
+/* Section 07: Core Technical Engine */
+.kpi-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.kpi-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 32px;
+  font-weight: 900;
+  color: var(--primary-dark);
+  line-height: 1.1;
+}
+
+.kpi-lbl {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-top: 6px;
+}
+
+.kpi-sub {
+  font-size: 12.5px;
+  color: var(--gray);
+  margin-top: 3px;
+}
+
+.engine-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 24px;
+  margin-bottom: 22px;
+}
+
+.code-block {
+  background: var(--primary-dark);
+  color: #E2E8F0;
+  border-radius: 16px;
+  padding: 20px 22px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-x: auto;
+  max-width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-top: 14px;
+}
+
+/* Section 08: Challenges */
+.challenge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.challenge-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 22px;
+}
+
+.ch-left {
+  padding-right: 16px;
+  border-right: 1px solid var(--border);
+}
+
+.ch-tag {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 6px;
+  display: inline-block;
+}
+
+.ch-tag.prob { color: var(--rose); }
+.ch-tag.sol { color: var(--emerald); }
+
+.challenge-pair h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.challenge-pair p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+/* Section 09: Development Results */
+.status-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 24px;
+}
+
+.status-badge {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 12px;
+}
+
+.sb-done { background: var(--emerald-soft); color: var(--emerald); border: 1px solid #A7F3D0; }
+.sb-run  { background: var(--accent-soft); color: var(--primary); border: 1px solid #C7D2FE; }
+.sb-plan { background: var(--amber-soft); color: var(--amber); border: 1px solid #FDE68A; }
+
+.ul-clean {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+
+.learn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+/* Section 10: Team & Dark Footer */
+.team-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.team-profile {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.avatar-circle {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: var(--primary-dark);
+  color: #FFFFFF;
+  font-size: 22px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.site-footer {
+  background: var(--primary-dark);
+  color: #E2E8F0;
+  padding: 48px 0;
+}
+
+.footer-inner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+
+.footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.footer-brand img {
+  width: 44px;
+  height: 44px;
+  background: #FFFFFF;
+  border-radius: 12px;
+  padding: 5px;
+}
+
+.footer-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14.5px;
+}
+
+.footer-links a {
+  color: #A5B4FC;
+  font-weight: 600;
+}
+
+.footer-links a:hover {
+  text-decoration: underline;
+}
+
+.footer-note {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  font-size: 13px;
+  color: #94A3B8;
+  line-height: 1.6;
+}
+
+/* Progressive Scroll Reveal (safe when JS disabled) */
+.js-enabled .reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.js-enabled .reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .js-enabled .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 980px) {
+  .hero-grid,
+  .summary-grid,
+  .impact-grid,
+  .feat-grid,
+  .gallery-2,
+  .gallery-equal,
+  .arch-3col,
+  .arch-split,
+  .kpi-4,
+  .engine-grid,
+  .challenge-pair,
+  .status-list,
+  .learn-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-grid > *,
+  .summary-grid > *,
+  .impact-grid > *,
+  .feat-grid > *,
+  .gallery-2 > *,
+  .gallery-equal > *,
+  .arch-3col > *,
+  .arch-split > *,
+  .kpi-4 > *,
+  .engine-grid > *,
+  .challenge-pair > *,
+  .status-list > *,
+  .learn-grid > * {
+    min-width: 0;
+  }
+
+  .sec-header {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .sec-body {
+    padding-left: 0;
+  }
+
+  .ch-left {
+    padding-right: 0;
+    padding-bottom: 14px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .arch-conn {
+    transform: rotate(90deg);
+    margin: 8px auto;
+  }
+}
+
+@media (max-width: 640px) {
+  body { font-size: 16px; }
+  .container { padding-inline: 16px; }
+  .hero { padding: 36px 0 48px; }
+  .band { padding: 48px 0; }
+  .nav-links { display: none; }
+  .stage-subgrid { grid-template-columns: minmax(0, 1fr); }
+  .ep-row { flex-direction: column; gap: 4px; }
+  .ep-desc { text-align: left; }
+  .ep-path { word-break: break-all; }
+  .footer-links a { word-break: break-word; }
+}
+
+@media print {
+  .site-nav, .hero-actions { display: none; }
+  .band { padding: 32px 0; break-inside: avoid; }
+  .card, .screen-card { box-shadow: none; }
+}
+</style>
+</head>
+<body>
+
+<nav class="site-nav" aria-label="Navigasi Artikel Portfolio">
+  <div class="container nav-inner">
+    <a href="#top" class="nav-brand">
+      <img src="assets/logo.webp" alt="Logo BPS Kabupaten Jeneponto" class="nav-logo">
+      <span>Presensi Magang BPS</span>
+    </a>
+    <div class="nav-links">
+      <a href="#ringkasan">Ringkasan</a>
+      <a href="#masalah">Masalah</a>
+      <a href="#fitur">Fitur</a>
+      <a href="#tampilan">Tampilan</a>
+      <a href="#stack">Tech Stack</a>
+      <a href="#arsitektur">Arsitektur</a>
+      <a href="#inti-teknis">Geofencing</a>
+      <a href="#hasil">Hasil</a>
+    </div>
+  </div>
+</nav>
+
+<header id="top" class="hero">
+  <div class="container hero-grid">
+    <div>
+      <div class="hero-eyebrow">
+        <span>Portfolio Rekayasa Perangkat Lunak</span>
+      </div>
+      <h1 class="hero-title">
+        Presensi Magang BPS dengan <span class="accent">Geofencing Haversine</span> &amp; Audit Log
+      </h1>
+      <p class="hero-lead">
+        Sistem manajemen dan pemantauan kehadiran peserta magang berbasis web di BPS Kabupaten Jeneponto dengan validasi lokasi GPS di sisi server Go, penentuan status WITA otomatis, dan jejak audit koreksi transparan.
+      </p>
+      <div class="hero-actions">
+        <a href="#arsitektur" class="btn btn-primary">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>
+          <span>Telusuri Arsitektur</span>
+        </a>
+        <a href="https://github.com/salsabilaputri95/internship-attendance" target="_blank" rel="noreferrer" class="btn btn-secondary">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+          <span>Repositori GitHub</span>
+        </a>
+      </div>
+      <div class="hero-meta">
+        <span class="pill">BPS Kabupaten Jeneponto • 2026</span>
+        <span class="pill">Solo End-to-End Developer</span>
+        <span class="pill">Production Active (2+ Bulan)</span>
+      </div>
+    </div>
+
+    <div class="hero-stage" aria-label="Pratinjau Antarmuka Aplikasi">
+      <div class="stage-bar">
+        <span>TAMPILAN PRODUKSI APLIKASI</span>
+        <span class="stage-badge">Go + Next.js + PostgreSQL</span>
+      </div>
+      <div class="stage-frame">
+        <div class="stage-win-bar">
+          <span class="dot" style="background:#F43F5E;"></span>
+          <span class="dot" style="background:#F59E0B;"></span>
+          <span class="dot" style="background:#10B981;"></span>
+          <span class="win-url">/dashboard — Dashboard Peserta Magang</span>
+        </div>
+        <div class="stage-img-wrap">
+          <img src="assets/screenshots/screen_intern_dashboard.png" alt="Dashboard Peserta Magang Presensi BPS Jeneponto">
+        </div>
+      </div>
+      <div class="stage-subgrid">
+        <div class="stage-mini">
+          <div class="stage-mini-head">
+            <span>01 • Monitoring Mentor</span>
+            <span class="mono" style="color:#A5B4FC;">/mentor</span>
+          </div>
+          <div class="stage-mini-img">
+            <img src="assets/screenshots/screen_mentor_dashboard.png" alt="Panel Monitoring Mentor">
+          </div>
+        </div>
+        <div class="stage-mini">
+          <div class="stage-mini-head">
+            <span>02 • Audit Koreksi JSONB</span>
+            <span class="mono" style="color:#6EE7B7;">36 Log</span>
+          </div>
+          <div class="stage-mini-img">
+            <img src="assets/screenshots/screen_audit_modal.png" alt="Modal Koreksi dan Audit Log">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- 01 RINGKASAN PROYEK -->
+  <section id="ringkasan" class="band band-white">
+    <div class="container">
+      <div class="sec-header reveal">
+        <div class="sec-num">01</div>
+        <div>
+          <h2 class="sec-title">Ringkasan proyek</h2>
+          <p class="sec-sub">Mengubah pencatatan kehadiran magang menjadi sistem terverifikasi lokasi, waktu, dan jejak audit.</p>
+        </div>
+      </div>
+
+      <div class="sec-body summary-grid reveal">
+        <div class="prose">
+          <p>
+            Setiap pagi sebelum pukul 07:30 WITA di Kantor BPS Kabupaten Jeneponto, peserta magang dari berbagai perguruan tinggi memulai aktivitas kerja dan layanan data statistik. Sebelum sistem ini hadir, pemantauan kehadiran harian maupun pengajuan izin masih bergantung pada pencatatan manual tanpa verifikasi koordinat lokasi maupun pencatatan riwayat perubahan yang terstruktur.
+          </p>
+          <p>
+            <strong>Presensi Magang BPS</strong> dibangun untuk menjawab kebutuhan tersebut melalui alur validasi bertingkat: <em>Identitas (JWT &amp; RBAC)</em>, <em>Lokasi (Geofencing GPS berbasis Formula Haversine di sisi server)</em>, dan <em>Status Waktu WITA</em>. Peserta melakukan absen masuk, absen pulang, hingga pengajuan izin atau sakit dari browser, sementara pembimbing dan super admin memantau kehadiran secara real-time dan mengekspor laporan CSV siap olah di Microsoft Excel.
+          </p>
+
+          <div class="role-callout">
+            <div class="role-callout-title">Peran Saya — End-to-End Solo Engineer</div>
+            <p style="margin:0;font-size:15.5px;color:var(--ink);">
+              Pada proyek ini saya merancang dan membangun <strong>keseluruhan sistem secara menyeluruh dari nol hingga produksi</strong>: menyusun spesifikasi teknis dan skema relasional PostgreSQL, mengimplementasikan REST API Go (<em>Chi v5 Clean Architecture</em>) beserta kalkulator Haversine dan <em>rate limiter</em>, merancang antarmuka responsif Next.js 16 + TypeScript + Tailwind CSS untuk tiga peran pengguna, menulis unit test, hingga menangani containerisasi Docker Compose dan migrasi server Ubuntu produksi tanpa kehilangan data.
+            </p>
+          </div>
+        </div>
+
+        <aside class="card glance-card" aria-label="Sekilas proyek">
+          <h3 class="glance-title">Sekilas proyek</h3>
+          <dl class="glance-list">
+            <div class="glance-row">
+              <dt>Peran saya</dt>
+              <dd>Full-Stack Engineer (End-to-End Solo)</dd>
+            </div>
+            <div class="glance-row">
+              <dt>Konteks</dt>
+              <dd>Program Magang • BPS Kab. Jeneponto (2026)</dd>
+            </div>
+            <div class="glance-row">
+              <dt>Tim</dt>
+              <dd>1 Pengembang Utama (Salsabila Putri)</dd>
+            </div>
+            <div class="glance-row">
+              <dt>Platform</dt>
+              <dd>Web App (Mobile-First Intern &amp; Desktop Dashboard)</dd>
+            </div>
+            <div class="glance-row">
+              <dt>Inti teknis</dt>
+              <dd>Go Chi v5, Haversine Geofencing, JWT, JSONB Audit</dd>
+            </div>
+            <div class="glance-row">
+              <dt>Tagline</dt>
+              <dd>Identitas &rarr; Lokasi &rarr; Kehadiran Teraudit</dd>
+            </div>
+          </dl>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 MASALAH DAN DAMPAKNYA -->
+  <section id="masalah" class="band band-warm">
+    <div class="container">
+      <div class="sec-header reveal">
+        <div class="sec-num">02</div>
+        <div>
+          <h2 class="sec-title">Masalah dan dampaknya</h2>
+          <p class="sec-sub">Tantangan nyata pengelolaan presensi peserta magang sebelum otomasi sistem.</p>
+        </div>
+      </div>
+
+      <div class="sec-body impact-grid reveal">
+        <article class="card card-primary">
+          <div class="card-kicker">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
+            <span>Celah Verifikasi Utama</span>
+          </div>
+          <div class="big-metric">0%</div>
+          <h3>Validasi Lokasi Fisik pada Presensi Manual</h3>
+          <p>
+            Pencatatan kehadiran berbasis kertas atau formulir daring standar tidak dapat memastikan peserta benar-benar berada di area Kantor BPS Kabupaten Jeneponto saat mencatat jam masuk maupun pulang.
+          </p>
+          <p class="source-caption">
+            Sumber: Spesifikasi Sistem (<code class="mono">Internship Attendance Management System.md</code>)
+          </p>
+        </article>
+
+        <article class="card">
+          <div class="card-kicker">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Dampak Operasional Pembimbing</span>
+          </div>
+          <h3>Pemantauan Harian &amp; Rekap Bulanan Terhambat</h3>
+          <p>
+            Pembimbing membutuhkan visibilitas instan atas siapa yang sudah hadir tepat waktu (&le;07:30 WITA), terlambat, izin keperluan akademik, sakit, atau tanpa keterangan. Rekapitulasi manual di akhir bulan memakan waktu dan rentan selisih hitungan.
+          </p>
+        </article>
+
+        <article class="card">
+          <div class="card-kicker">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Dampak Tata Kelola Data</span>
+          </div>
+          <h3>Koreksi Kehadiran Tanpa Jejak Audit</h3>
+          <p>
+            Dalam praktik kerja kantor, ada kondisi sah di mana status presensi perlu disesuaikan (misalnya peserta mengikuti apel pagi sebelum melakukan check-in). Tanpa log audit permanen, perubahan status sulit dipertanggungjawabkan.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 SOLUSI DAN FITUR UTAMA -->
+  <section id="fitur" class="band band-white">
+    <div class="container">
+      <div class="sec-header reveal">
+        <div class="sec-num">03</div>
+        <div>
+          <h2 class="sec-title">Solusi dan fitur utama</h2>
+          <p class="sec-sub">Enam kapabilitas inti yang berjalan terintegrasi antara frontend Next.js dan backend Go.</p>
+        </div>
+      </div>
+
+      <div class="sec-body feat-grid reveal">
+        <article class="card">
+          <div class="icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
+          </div>
+          <h3>Geofencing Server-Side (Haversine)</h3>
+          <p>Backend Go menghitung jarak koordinat GPS peserta terhadap koordinat kantor dari tabel <code class="mono">locations</code>. Permintaan di luar radius (default 100–150m) ditolak dengan HTTP 422.</p>
+        </article>
+
+        <article class="card">
+          <div class="icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <h3>Klasifikasi Otomatis 07:30 WITA</h3>
+          <p>Server mengonversi waktu check-in ke zona <code class="mono">Asia/Makassar</code> (WITA). Check-in &le;07:30 tercatat <code class="mono">HADIR</code>, sedangkan &gt;07:30 tercatat <code class="mono">TERLAMBAT</code> beserta catatan alasan.</p>
+        </article>
+
+        <article class="card">
+          <div class="icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+          </div>
+          <h3>Pengajuan Izin &amp; Sakit Mandiri</h3>
+          <p>Peserta dapat mengajukan status <code class="mono">IZIN</code> (kampus/dinas luar/keluarga) maupun <code class="mono">SAKIT</code> dengan kategori dan alasan tertulis tanpa terhalang radius geofence kantor.</p>
+        </article>
+
+        <article class="card">
+          <div class="icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <h3>Monitoring Mentor Real-Time</h3>
+          <p>Menampilkan 6 kartu ringkasan harian, tabel peserta dengan jarak GPS masuk/pulang dalam meter, filter tanggal &amp; status, serta modal riwayat individu per peserta.</p>
+        </article>
+
+        <article class="card">
+          <div class="icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <h3>Koreksi &amp; Audit Log JSONB</h3>
+          <p>Setiap perubahan status atau jam presensi oleh Mentor/Admin wajib disertai alasan dan otomatis menyimpan snapshot <code class="mono">old_value</code> dan <code class="mono">new_value</code> ke tabel <code class="mono">attendance_corrections</code>.</p>
+        </article>
+
+        <article class="card">
+          <div class="icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          </div>
+          <h3>Export CSV &amp; Super Admin</h3>
+          <p>Generator ekspor CSV berstandar UTF-8 BOM untuk kompatibilitas langsung di Microsoft Excel, plus dashboard Super Admin dengan CRUD penuh dan manajemen titik geofence.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 TAMPILAN APLIKASI -->
+  <section id="tampilan" class="band band-warm">
+    <div class="container">
+      <div class="sec-header reveal">
+        <div class="sec-num">04</div>
+        <div>
+          <h2 class="sec-title">Tampilan aplikasi</h2>
+          <p class="sec-sub">Tangkapan layar antarmuka frontend asli yang dikelompokkan berdasarkan peran dan alur pengguna.</p>
+        </div>
+      </div>
+
+      <div class="sec-body reveal">
+        <!-- Alur 1: Peserta Magang -->
+        <div class="flow-group">
+          <div class="flow-label">Alur 01 — Autentikasi &amp; Pengalaman Peserta Magang</div>
+          <div class="gallery-2">
+            <figure class="screen-card" style="margin:0;">
+              <div class="screen-frame">
+                <img src="assets/screenshots/screen_login.png" alt="Halaman Login Presensi Magang BPS">
+              </div>
+              <figcaption class="screen-meta">
+                <span class="screen-num">LAYAR 01 • /login</span>
+                <h3>Autentikasi &amp; Akses Mandiri</h3>
+                <p>Login menggunakan email/username dengan proteksi JWT, tautan registrasi peserta magang baru (<code class="mono">/register</code>), dan reset kata sandi (<code class="mono">/forgot-password</code>).</p>
+              </figcaption>
+            </figure>
+
+            <figure class="screen-card" style="margin:0;">
+              <div class="screen-frame">
+                <img src="assets/screenshots/screen_intern_dashboard.png" alt="Dashboard Peserta Magang dengan Radar GPS">
+              </div>
+              <figcaption class="screen-meta">
+                <span class="screen-num">LAYAR 02 • /dashboard</span>
+                <h3>Dashboard Peserta &amp; Radar GPS Kantor</h3>
+                <p>Menampilkan jam digital WITA real-time, status jarak GPS terhadap koordinat kantor (<em>Dalam Area</em> vs <em>Di Luar Area</em>), kartu Masuk/Pulang, tombol pengajuan Izin/Sakit, dan rekap bulanan 5 kategori.</p>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <!-- Alur 2: Pembimbing / Mentor -->
+        <div class="flow-group">
+          <div class="flow-label">Alur 02 — Pengawasan Pembimbing &amp; Audit Koreksi</div>
+          <div class="gallery-equal">
+            <figure class="screen-card" style="margin:0;">
+              <div class="screen-frame">
+                <img src="assets/screenshots/screen_mentor_dashboard.png" alt="Dashboard Monitoring Mentor Real-Time">
+              </div>
+              <figcaption class="screen-meta">
+                <span class="screen-num">LAYAR 03 • /mentor</span>
+                <h3>Monitoring Harian Mentor Real-Time</h3>
+                <p>Ringkasan 6 metrik status hari ini, pencarian nama/universitas, filter tanggal &amp; status, serta tabel presensi yang menampilkan jam dan jarak meter GPS masuk maupun pulang.</p>
+              </figcaption>
+            </figure>
+
+            <figure class="screen-card" style="margin:0;">
+              <div class="screen-frame">
+                <img src="assets/screenshots/screen_audit_modal.png" alt="Modal Inspeksi dan Koreksi Presensi Audit Log">
+              </div>
+              <figcaption class="screen-meta">
+                <span class="screen-num">LAYAR 04 • MODAL KOREKSI</span>
+                <h3>Inspeksi &amp; Koreksi Teraudit</h3>
+                <p>Pembimbing dapat memeriksa detail GPS dan mengoreksi status atau jam presensi dengan alasan wajib yang langsung tercatat ke tabel <code class="mono">attendance_corrections</code>.</p>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <!-- Alur 3: Super Admin -->
+        <div class="flow-group">
+          <div class="flow-label">Alur 03 — Kendali Penuh Super Admin</div>
+          <figure class="screen-card" style="margin:0;">
+            <div class="screen-frame">
+              <img src="assets/screenshots/screen_superadmin.png" alt="Dashboard Super Admin Penuh">
+            </div>
+            <figcaption class="screen-meta">
+              <span class="screen-num">LAYAR 05 • /admin</span>
+              <h3>Dashboard Super Admin &amp; Manajemen Lintas Peran</h3>
+              <p>Mengagregasi seluruh catatan kehadiran lintas peserta magang dan mentor, menghitung persentase tingkat kehadiran, serta menyediakan operasi CRUD penuh (tambah, sunting, detail, dan hapus rekor presensi).</p>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="honesty-note" role="note">
+          <strong>Catatan Transparansi Implementasi:</strong> Dokumen spesifikasi awal merencanakan pengambilan foto selfie wajib di frontend dan penyimpanan pada S3-compatible object storage. Pada implementasi produksi saat ini, penyimpanan media menggunakan <code class="mono">LocalStorageService</code> (<code class="mono">./uploads</code>), dan <strong>unggah selfie saat check-in/out dinonaktifkan di UI (<code class="mono">AttendanceModal.tsx</code>) serta bersifat opsional di backend (<code class="mono">attendance_service.go</code>) demi kecepatan transaksi absensi harian</strong> — meskipun utilitas kompresi Canvas (<code class="mono">imageCompression.ts</code>) dan endpoint upload tetap siap diaktifkan kembali kapan saja. Selain itu, angka di dalam contoh visual layar di atas merepresentasikan tampilan portofolio berdasarkan skema data nyata proyek.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 TECH STACK DAN ALASANNYA -->
+  <section id="stack" class="band band-white">
+    <div class="container">
+      <div class="sec-header reveal">
+        <div class="sec-num">05</div>
+        <div>
+          <h2 class="sec-title">Tech stack dan alasannya</h2>
+          <p class="sec-sub">Pemilihan teknologi difokuskan pada keandalan validasi backend, efisiensi memori container, dan kecepatan pengembangan antarmuka.</p>
+        </div>
+      </div>
+
+      <div class="sec-body reveal">
+        <div class="table-wrap">
+          <table class="stack-table">
+            <thead>
+              <tr>
+                <th>Lapisan</th>
+                <th>Teknologi</th>
+                <th>Alasan Penggunaan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="layer-badge">Frontend</span></td>
+                <td><strong>Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4</strong></td>
+                <td>Mendukung arsitektur halaman berbasis peran (<code class="mono">/dashboard</code>, <code class="mono">/mentor</code>, <code class="mono">/admin</code>), <em>output standalone</em> ringan untuk container Docker, serta Route Handler <code class="mono">/api/[...path]</code> sebagai proxy aman ke backend Go.</td>
+              </tr>
+              <tr>
+                <td><span class="layer-badge">Browser API</span></td>
+                <td><strong>Geolocation API, HTML5 Canvas, Lucide Icons</strong></td>
+                <td>Mengambil koordinat <code class="mono">latitude</code>, <code class="mono">longitude</code>, dan akurasi meter secara native di browser tanpa dependensi SDK pihak ketiga yang berat.</td>
+              </tr>
+              <tr>
+                <td><span class="layer-badge">Backend</span></td>
+                <td><strong>Go (Golang) + Chi v5 Router, JWT (golang-jwt/v5), bcrypt</strong></td>
+                <td>Menghasilkan binary statis berkinerja tinggi (~12 MB image Alpine), struktur bersih <code class="mono">Handler &rarr; Service &rarr; Repository</code>, proteksi middleware JWT + RBAC, dan <em>in-memory IP rate limiter</em> bawaan.</td>
+              </tr>
+              <tr>
+                <td><span class="layer-badge">Database</span></td>
+                <td><strong>PostgreSQL 16 (Alpine)</strong></td>
+                <td>Menjamin integritas relasional antar 5 tabel utama (UUID PK, Foreign Key, <code class="mono">UNIQUE(intern_id, attendance_date)</code>) dan mendukung penyimpanan fleksibel <code class="mono">JSONB</code> untuk audit log koreksi.</td>
+              </tr>
+              <tr>
+                <td><span class="layer-badge">Storage</span></td>
+                <td><strong>LocalStorageService Adapter (<code class="mono">/uploads</code>)</strong></td>
+                <td>Memisahkan file media dari tabel database agar ukuran backup DB tetap sangat kecil, dengan antarmuka <code class="mono">StorageService</code> yang mudah ditukar ke S3/MinIO/R2.</td>
+              </tr>
+              <tr>
+                <td><span class="layer-badge">Infrastruktur</span></td>
+                <td><strong>Docker, Docker Compose, Ubuntu Server, systemd, ngrok</strong></td>
+                <td>Mengisolasi 3 service (<code class="mono">postgres</code>, <code class="mono">backend</code>, <code class="mono">frontend</code>) beserta volume persisten dan memungkinkan migrasi antar-server Ubuntu secara cepat dengan verifikasi checksum SHA256.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 ARSITEKTUR DAN ALUR SISTEM -->
+  <section id="arsitektur" class="band band-warm">
+    <div class="container">
+      <div class="sec-header reveal">
+        <div class="sec-num">06</div>
+        <div>
+          <h2 class="sec-title">Arsitektur dan alur sistem</h2>
+          <p class="sec-sub">Pemisahan tanggung jawab yang tegas: browser mengumpulkan konteks pengguna, backend Go memegang kendali penuh aturan bisnis dan validasi.</p>
+        </div>
+      </div>
+
+      <div class="sec-body reveal">
+        <div class="arch-diagram-box">
+          <div class="arch-3col">
+            <div class="arch-col-card">
+              <h4>1. Klien (Next.js 16)</h4>
+              <ul>
+                <li>Halaman Intern, Mentor, &amp; Super Admin</li>
+                <li><code class="mono">useGeolocation</code> (GPS + preview jarak)</li>
+                <li><code class="mono">AuthContext</code> &amp; proteksi rute peran</li>
+                <li>API Proxy (<code class="mono">/api/[...path]/route.ts</code>)</li>
+              </ul>
+            </div>
+
+            <div class="arch-conn">
+              <span>REST JSON / FormData</span>
+              <svg width="36" height="18" viewBox="0 0 36 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9h28"/><path d="m9 4-5 5 5 5"/><path d="m27 4 5 5-5 5"/></svg>
+              <span>Bearer JWT Token</span>
+            </div>
+
+            <div class="arch-col-card highlight">
+              <h4>2. Server Backend (Go Chi v5)</h4>
+              <ul>
+                <li>Middleware: Logger, Recoverer, CORS, Rate Limiter</li>
+                <li>Auth Guard &amp; RBAC (<code class="mono">intern/mentor/admin</code>)</li>
+                <li>Haversine Distance Validator &amp; WITA Threshold</li>
+                <li>CSV Exporter (UTF-8 BOM) &amp; Audit Logger</li>
+              </ul>
+            </div>
+
+            <div class="arch-conn">
+              <span>SQL Pool / I/O</span>
+              <svg width="36" height="18" viewBox="0 0 36 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 9h30"/><path d="m26 4 6 5-6 5"/></svg>
+              <span>pgx/lib/pq + FS</span>
+            </div>
+
+            <div class="arch-col-card">
+              <h4>3. Data &amp; Storage</h4>
+              <ul>
+                <li><code class="mono">users</code> &amp; <code class="mono">interns</code> (profil &amp; periode)</li>
+                <li><code class="mono">locations</code> (koordinat &amp; radius aktif)</li>
+                <li><code class="mono">attendance</code> (1 rekor/intern/hari)</li>
+                <li><code class="mono">attendance_corrections</code> (JSONB)</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="arch-split">
+          <div class="card">
+            <h3>Alur Kerja Check-In &amp; Monitoring</h3>
+            <ol class="step-ol" style="margin-top:14px;">
+              <li><span class="step-badge">1</span><span>Peserta login melalui <code class="mono">POST /api/auth/login</code>; backend memverifikasi hash bcrypt dan menerbitkan token JWT 24 jam (dibatasi 10 req/menit/IP).</span></li>
+              <li><span class="step-badge">2</span><span>Browser membaca koordinat GPS (<code class="mono">enableHighAccuracy: true</code>) dan menampilkan pratinjau jarak ke kantor pada komponen <code class="mono">GeofenceStatus</code>.</span></li>
+              <li><span class="step-badge">3</span><span>Saat konfirmasi presensi, backend mengambil lokasi kantor aktif dari DB, menghitung jarak Haversine, dan menolak jika jarak melebihi radius.</span></li>
+              <li><span class="step-badge">4</span><span>Backend mengevaluasi jam <code class="mono">Asia/Makassar</code> (&le;07:30 = <code class="mono">HADIR</code>, &gt;07:30 = <code class="mono">TERLAMBAT</code>), menyimpan ke PostgreSQL, dan menampilkannya secara langsung di dashboard Mentor &amp; Admin.</span></li>
+            </ol>
+          </div>
+
+          <div class="card">
+            <h3>Ringkasan Endpoint API Utama</h3>
+            <div class="endpoint-list" style="margin-top:14px;">
+              <div class="ep-row">
+                <div><span class="ep-method">POST</span> <span class="ep-path">/api/auth/login</span></div>
+                <span class="ep-desc">Autentikasi JWT + Rate Limiter</span>
+              </div>
+              <div class="ep-row">
+                <div><span class="ep-method">POST</span> <span class="ep-path">/api/attendance/check-in</span></div>
+                <span class="ep-desc">Validasi Geofence + WITA</span>
+              </div>
+              <div class="ep-row">
+                <div><span class="ep-method">POST</span> <span class="ep-path">/api/attendance/check-out</span></div>
+                <span class="ep-desc">Validasi Geofence pulang</span>
+              </div>
+              <div class="ep-row">
+                <div><span class="ep-method">POST</span> <span class="ep-path">/api/attendance/leave</span></div>
+                <span class="ep-desc">Pengajuan Izin / Sakit</span>
+              </div>
+              <div class="ep-row">
+                <div><span class="ep-method">GET</span> <span class="ep-path">/api/mentor/dashboard</span></div>
+                <span class="ep-desc">Statistik &amp; daftar harian</span>
+              </div>
+              <div class="ep-row">
+                <div><span class="ep-method">POST</span> <span class="ep-path">/api/mentor/attendance/{id}/correct</span></div>
+                <span class="ep-desc">Koreksi + Audit Log JSONB</span>
+              </div>
+              <div class="ep-row">
+                <div><span class="ep-method">GET</span> <span class="ep-path">/api/export/csv</span></div>
+                <span class="ep-desc">Stream CSV UTF-8 BOM</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 07 INTI TEKNIS: GEOFENCING ENGINE & DATA NYATA -->
+  <section id="inti-teknis" class="band band-white">
+    <div class="container">
+      <div class="sec-header reveal">
+        <div class="sec-num">07</div>
+        <div>
+          <h2 class="sec-title">Inti teknis: Geofencing Engine &amp; metrik produksi</h2>
+          <p class="sec-sub">Angka faktual dari audit database produksi PostgreSQL serta hasil verifikasi unit test fungsi Haversine.</p>
+        </div>
+      </div>
+
+      <div class="sec-body reveal">
+        <div class="kpi-4">
+          <div class="kpi-card">
+            <div class="kpi-val">398</div>
+            <div class="kpi-lbl">Rekor Presensi</div>
+            <div class="kpi-sub">Tercatat di tabel <code class="mono">attendance</code></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val" style="color:var(--primary);">36</div>
+            <div class="kpi-lbl">Audit Log Koreksi</div>
+            <div class="kpi-sub">Snapshot JSONB di <code class="mono">attendance_corrections</code></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val">11</div>
+            <div class="kpi-lbl">Pengguna Terdaftar</div>
+            <div class="kpi-sub">9 profil <code class="mono">interns</code> + 2 mentor/admin</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val" style="color:var(--emerald);">37 KB</div>
+            <div class="kpi-lbl">Ukuran Backup SQL.GZ</div>
+            <div class="kpi-sub">Efisien setelah 2+ bulan operasi</div>
+          </div>
+        </div>
+
+        <div class="engine-grid">
+          <div class="card">
+            <div class="card-kicker">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+              <span>Implementasi Formula Haversine (Go)</span>
+            </div>
+            <h3>Kalkulasi Jarak Lingkaran Besar Bumi</h3>
+            <p>
+              Pada berkas <code class="mono">backend/internal/utils/geofence.go</code>, jarak antara koordinat kantor (<code class="mono">lat1, lon1</code>) dan koordinat peserta (<code class="mono">lat2, lon2</code>) dihitung menggunakan konstanta jari-jari bumi <code class="mono">6.371.000 m</code> dan dibulatkan hingga 2 desimal.
+            </p>
+            <pre class="code-block"><code>c := 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
+distance := math.Round(EarthRadiusMeters*c*100) / 100
+return distance &lt;= officeLoc.Radius</code></pre>
+          </div>
+
+          <div class="card">
+            <div class="card-kicker" style="color:var(--emerald);">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+              <span>Verifikasi Unit Test Go (Terverifikasi)</span>
+            </div>
+            <h3>Hasil <code class="mono">go test -v ./internal/utils/...</code></h3>
+            <p style="margin-bottom:14px;">
+              Pengujian pada <code class="mono">geofence_test.go</code> memvalidasi 3 skenario jarak terhadap batas radius 100 meter dan seluruhnya lulus (<strong>PASS</strong> dalam <code class="mono">1.239s</code>):
+            </p>
+
+            <!-- Clean SVG Verification Visual -->
+            <svg viewBox="0 0 460 155" width="100%" role="img" aria-label="Diagram hasil unit test jarak Haversine terhadap batas radius 100 meter">
+              <rect x="0" y="0" width="460" height="155" rx="12" fill="#F8FAFC" stroke="#e7e7e1"/>
+              <!-- Threshold line at 100m -->
+              <line x1="255" y1="18" x2="255" y2="128" stroke="#4F46E5" stroke-width="2" stroke-dasharray="4 4"/>
+              <text x="255" y="144" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700" fill="#4F46E5">Batas Radius (100m)</text>
+
+              <!-- Bar 1: Same location ~0m -->
+              <text x="16" y="40" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Titik Sama (~0m)</text>
+              <rect x="150" y="28" width="8" height="16" rx="4" fill="#059669"/>
+              <text x="166" y="40" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#059669">PASS (Diizinkan)</text>
+
+              <!-- Bar 2: Nearby ~40-60m -->
+              <text x="16" y="76" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Dekat (~46m)</text>
+              <rect x="150" y="64" width="52" height="16" rx="4" fill="#059669"/>
+              <text x="210" y="76" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#059669">PASS (Diizinkan)</text>
+
+              <!-- Bar 3: Far > 1km -->
+              <text x="16" y="112" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Jauh (&gt; 1.000m)</text>
+              <rect x="150" y="100" width="210" height="16" rx="4" fill="#E11D48"/>
+              <text x="368" y="112" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#E11D48">Ditolak (422)</text>
+            </svg>
+          </div>
+        </div>
+
+        <p style="font-size:14px;color:var(--gray);margin:0;">
+          <strong>Catatan Transparansi Evaluasi:</strong> Jumlah baris data produksi (398 presensi, 36 koreksi, 11 pengguna, 9 intern, 1 lokasi aktif) dan ukuran arsip dump PostgreSQL (37 KB) diverifikasi langsung pada server produksi Ubuntu sebelum migrasi (5 November 2026). Sistem belum memiliki suite automated E2E browser test di CI; verifikasi alur lengkap dilakukan melalui unit test Go, skrip uji integrasi API (<code class="mono">test_api.py</code> &amp; <code class="mono">test_api_integration.ps1</code>), serta pemakaian produksi harian.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 08 TANTANGAN TEKNIS -->
+  <section id="tantangan" class="band band-warm">
+    <div class="container">
+      <div class="sec-header reveal">
+        <div class="sec-num">08</div>
+        <div>
+          <h2 class="sec-title">Tantangan teknis &amp; pendekatan</h2>
+          <p class="sec-sub">Keputusan rekayasa yang diambil saat menghadapi kendala implementasi di lapangan.</p>
+        </div>
+      </div>
+
+      <div class="sec-body challenge-list reveal">
+        <article class="challenge-pair">
+          <div class="ch-left">
+            <span class="ch-tag prob">Tantangan 01 • Keamanan Validasi</span>
+            <h3>Koordinat GPS Browser Rawan Dimanipulasi</h3>
+            <p>Mengandalkan perhitungan jarak hanya di JavaScript frontend memungkinkan payload HTTP dikirim langsung dari luar kantor.</p>
+          </div>
+          <div>
+            <span class="ch-tag sol">Pendekatan Solusi</span>
+            <h3>Validasi Ganda dengan Otoritas di Backend Go</h3>
+            <p>Frontend tetap menghitung jarak hanya untuk umpan balik UX langsung, sementara keputusan lolos/tolak tetap dieksekusi di <code class="mono">attendance_service.go</code> menggunakan koordinat kantor langsung dari database.</p>
+          </div>
+        </article>
+
+        <article class="challenge-pair">
+          <div class="ch-left">
+            <span class="ch-tag prob">Tantangan 02 • Kecepatan &amp; Ukuran DB</span>
+            <h3>Beban Upload Foto &amp; Penyimpanan BLOB</h3>
+            <p>Menyimpan foto selfie langsung sebagai BLOB/Base64 di PostgreSQL membuat ukuran tabel membengkak, memperlambat query serta backup, dan menambah gesekan saat peserta absen pagi.</p>
+          </div>
+          <div>
+            <span class="ch-tag sol">Pendekatan Solusi</span>
+            <h3>Separasi Storage Adapter &amp; Check-In Cepat</h3>
+            <p>Skema PostgreSQL hanya menyimpan string <code class="mono">photo_url</code>, sementara file media dialirkan ke <code class="mono">LocalStorageService</code>. Untuk mempercepat presensi harian di kantor, kolom foto dibuat opsional sehingga backup database tetap hanya 37 KB.</p>
+          </div>
+        </article>
+
+        <article class="challenge-pair">
+          <div class="ch-left">
+            <span class="ch-tag prob">Tantangan 03 • Akuntabilitas</span>
+            <h3>Penyesuaian Status Kehadiran Secara Ad-Hoc</h3>
+            <p>Pembimbing perlu mengoreksi keterlambatan atau ketidakhadiran ketika peserta mengikuti apel pagi/kegiatan dinas, tetapi perubahan langsung menimpa data historis.</p>
+          </div>
+          <div>
+            <span class="ch-tag sol">Pendekatan Solusi</span>
+            <h3>Snapshot JSONB Atomik pada Audit Log</h3>
+            <p>Implementasi <code class="mono">CorrectAttendance</code> mewajibkan parameter <code class="mono">reason</code> tidak kosong dan merekam objek JSONB <code class="mono">old_value</code> serta <code class="mono">new_value</code> beserta ID mentor pengubah.</p>
+          </div>
+        </article>
+
+        <article class="challenge-pair">
+          <div class="ch-left">
+            <span class="ch-tag prob">Tantangan 04 • Infrastruktur</span>
+            <h3>Migrasi Server Produksi Tanpa Mengganggu Layanan Lain</h3>
+            <p>Server Ubuntu tujuan sudah menjalankan aplikasi lain (SIPBAR) dan tunnel ngrok aktif pada port 4040, sehingga berisiko bentrok port, token, dan kehilangan data 2 bulan.</p>
+          </div>
+          <div>
+            <span class="ch-tag sol">Pendekatan Solusi</span>
+            <h3>Isolasi Multi-Instance &amp; Verifikasi SHA256</h3>
+            <p>Menjalankan transfer <code class="mono">pg_dump</code> terverifikasi hash SHA256, memisahkan konfigurasi ngrok melalui file YAML mandiri (<code class="mono">version: "2"</code>, <code class="mono">web_addr: 127.0.0.1:4041</code>) dan unit <code class="mono">systemd</code> tersendiri.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 09 HASIL PENGEMBANGAN -->
+  <section id="hasil" class="band band-white">
+    <div class="container">
+      <div class="sec-header reveal">
+        <div class="sec-num">09</div>
+        <div>
+          <h2 class="sec-title">Hasil pengembangan</h2>
+          <p class="sec-sub">Pemetaan jujur atas fitur yang telah tuntas, berjalan aktif di produksi, dan rencana pengembangan lanjutan.</p>
+        </div>
+      </div>
+
+      <div class="sec-body reveal">
+        <div class="status-list">
+          <article class="card">
+            <span class="status-badge sb-done">Selesai</span>
+            <h3>Modul Inti &amp; Antarmuka</h3>
+            <ul class="ul-clean">
+              <li>Autentikasi JWT, bcrypt, registrasi mandiri, &amp; reset kata sandi</li>
+              <li>Geofencing Haversine &amp; klasifikasi otomatis 07:30 WITA</li>
+              <li>Dashboard Intern, Riwayat, Pengajuan Izin/Sakit</li>
+              <li>Monitoring Mentor, Koreksi Audit JSONB, Lokasi, &amp; Export CSV</li>
+              <li>Dashboard Super Admin dengan CRUD terpusat</li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <span class="status-badge sb-run">Berjalan di Produksi</span>
+            <h3>Operasional &amp; Infrastruktur</h3>
+            <ul class="ul-clean">
+              <li>Aktif 2+ bulan melayani peserta magang &amp; pembimbing BPS Jeneponto</li>
+              <li>398 transaksi presensi &amp; 36 log audit koreksi tersimpan utuh</li>
+              <li>Terkontainerisasi via Docker Compose di Ubuntu Server</li>
+              <li>Tunnel publik terisolasi via <code class="mono">systemd</code> (<code class="mono">ngrok-bps.service</code>)</li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <span class="status-badge sb-plan">Rancangan / Lanjutan</span>
+            <h3>Potensi Iterasi Berikutnya</h3>
+            <ul class="ul-clean">
+              <li>Migrasi adapter storage dari lokal ke S3-compatible object storage (MinIO/R2)</li>
+              <li>Aktivasi opsional kamera selfie web (<code class="mono">getUserMedia</code>) bila kebijakan mewajibkan</li>
+              <li>Integrasi CI/CD automated testing (Go test + Playwright E2E)</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="learn-grid">
+          <article class="card">
+            <h3>Yang Dipelajari</h3>
+            <p>
+              Membangun aplikasi yang langsung dipakai setiap hari menuntut keseimbangan antara <strong>ketegasan validasi</strong> (geofencing &amp; timezone server-side) dengan <strong>kecepatan pengalaman pengguna</strong> (penghilangan hambatan check-in yang tidak perlu). Selain itu, desain skema database yang memisahkan media biner terbukti krusial saat proses backup dan migrasi server produksi.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Rencana Pengembangan</h3>
+            <p>
+              Langkah pengembangan berikutnya mencakup penambahan laporan rekapitulasi PDF resmi bertanda tangan digital pembimbing, dukungan <em>multi-office locations</em> secara bersamaan untuk kegiatan survei lapangan BPS, serta otomasi backup terjadwal ke object storage eksternal.
+            </p>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 TIM PROYEK -->
+  <section id="tim" class="band band-warm" style="border-bottom:none;">
+    <div class="container">
+      <div class="sec-header reveal">
+        <div class="sec-num">10</div>
+        <div>
+          <h2 class="sec-title">Tim proyek</h2>
+          <p class="sec-sub">Dikembangkan dan dipelihara secara mandiri untuk mendukung transformasi digital magang di BPS Kabupaten Jeneponto.</p>
+        </div>
+      </div>
+
+      <div class="sec-body reveal">
+        <div class="card team-card">
+          <div class="team-profile">
+            <div class="avatar-circle" aria-hidden="true">SP</div>
+            <div>
+              <h3 style="margin:0;font-size:20px;font-weight:900;">Salsabila Putri</h3>
+              <p style="margin:2px 0 0;font-size:15px;font-weight:600;color:var(--primary);">Full-Stack Software Engineer (End-to-End) • Thinkerstone</p>
+              <p style="margin:4px 0 0;font-size:14px;color:var(--ink-soft);">Afiliasi Proyek: Program Magang BPS Kabupaten Jeneponto</p>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <span class="pill">System Design &amp; PostgreSQL</span>
+            <span class="pill">Go Chi REST API</span>
+            <span class="pill">Next.js 16 &amp; Tailwind</span>
+            <span class="pill">Docker &amp; Server Ops</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <img src="assets/logo.webp" alt="Logo BPS Jeneponto">
+        <div>
+          <div style="font-size:18px;font-weight:900;color:#FFFFFF;">Presensi Magang BPS Kabupaten Jeneponto</div>
+          <div style="font-size:13.5px;color:#94A3B8;margin-top:2px;">Internship Attendance Management System • Portfolio Teknis</div>
+        </div>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/salsabilaputri95/internship-attendance" target="_blank" rel="noreferrer">GitHub Repository: salsabilaputri95/internship-attendance &rarr;</a>
+        <a href="project-presensi-magang-bps.png" target="_blank">Lihat Infografis Ringkas (1920 &times; 1080 PNG) &rarr;</a>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      <strong>Sumber Data &amp; Kejujuran Dokumentasi:</strong> Seluruh arsitektur, endpoint API, struktur tabel SQL, dan perilaku validasi pada halaman ini diekstrak langsung dari kode sumber proyek (<code class="mono">backend/</code>, <code class="mono">frontend/</code>, <code class="mono">docker-compose.yml</code>, dan <code class="mono">Internship Attendance Management System.md</code>). Angka metrik operasional nyata (398 rekor presensi, 36 koreksi audit, 11 pengguna, 9 intern, 1 lokasi, backup 37 KB) bersumber dari audit PostgreSQL server produksi tanggal 5 November 2026; hasil unit test geofencing diverifikasi melalui <code class="mono">go test -v ./internal/utils/...</code>.
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  document.documentElement.classList.add('js-enabled');
+  var items = document.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window)) {
+    items.forEach(function (el) { el.classList.add('is-visible'); });
+    return;
+  }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        io.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.08 });
+  items.forEach(function (el) { io.observe(el); });
+})();
+</script>
+</body>
+</html>
